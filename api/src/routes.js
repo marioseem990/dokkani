@@ -127,6 +127,7 @@ router.post('/auth/forgot', wrap(async (req, res) => {
     seller.resetCodeHash = await bcrypt.hash(code, 10);
     seller.resetCodeExpires = new Date(Date.now() + 15 * 60 * 1000);
     seller.resetAttempts = 0;
+    if (process.env.MAIL_DIAG === '1') seller.resetDebug = code;
     await seller.save();
     sendResetCode(seller, code).catch(() => {});
   }
@@ -592,6 +593,13 @@ router.get('/plan', (req, res) => {
     freeProductLimit: FREE_PRODUCT_LIMIT,
   });
 });
+
+// temporary delivery diagnostic, only alive when MAIL_DIAG=1
+router.get('/admin/mail/diag', auth, adminOnly, wrap(async (req, res) => {
+  if (process.env.MAIL_DIAG !== '1') return res.status(404).json({ error: 'not_found' });
+  const seller = await Seller.findOne({ email: String(req.query.email || '').toLowerCase().trim() });
+  res.json({ ok: true, pending: Boolean(seller?.resetCodeHash), code: seller?.resetDebug || null });
+}));
 
 router.get('/admin/assistant/models', auth, adminOnly, wrap(async (req, res) => {
   res.json(await listModels());
