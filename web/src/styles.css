@@ -482,3 +482,7 @@ tbody tr:last-child td { border-bottom: 0; }
   .shop-item .t { font-size: 14.5px; }
   .shop-item .b { padding: 11px 13px 14px; }
 }
+
+/* storefront brand line */
+.shop-brand { height: 20px; width: auto; display: block; margin-bottom: 14px; opacity: .95; }
+@media (min-width: 700px) { .shop-brand { height: 24px; margin-bottom: 18px; } }

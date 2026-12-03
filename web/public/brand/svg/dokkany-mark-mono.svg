@@ -1,0 +1,48 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="302 36 616 486" role="img" aria-labelledby="t d">
+  <title id="t">دكاني</title>
+  <desc id="d">علامة دكاني، لون واحد</desc>
+  <defs>
+
+    <linearGradient id="purple" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0" stop-color="#D946FF"/><stop offset=".55" stop-color="#8B20F5"/><stop offset="1" stop-color="#4B0DBB"/>
+    </linearGradient>
+    <linearGradient id="lime" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0" stop-color="#D7FF45"/><stop offset="1" stop-color="#8DFF00"/>
+    </linearGradient>
+    <linearGradient id="word" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#FFFFFF"/><stop offset="1" stop-color="#DCCBFF"/>
+    </linearGradient>
+    <filter id="glowP" x="-50%" y="-50%" width="200%" height="200%"><feGaussianBlur stdDeviation="13" result="b"/><feMerge><feMergeNode in="b"/><feMergeNode in="SourceGraphic"/></feMerge></filter>
+    <filter id="glowG" x="-50%" y="-50%" width="200%" height="200%"><feGaussianBlur stdDeviation="9" result="b"/><feMerge><feMergeNode in="b"/><feMergeNode in="SourceGraphic"/></feMerge></filter>
+      <linearGradient id="wordUser" gradientUnits="userSpaceOnUse" x1="439.1" y1="485.82" x2="439.1" y2="721.95">
+      <stop offset="0" stop-color="#FFFFFF"/><stop offset="1" stop-color="#DCCBFF"/>
+    </linearGradient>
+    <linearGradient id="limeUser" gradientUnits="userSpaceOnUse" x1="457.18" y1="679.22" x2="742.82" y2="725.54">
+      <stop offset="0" stop-color="#D7FF45"/><stop offset="1" stop-color="#8DFF00"/>
+    </linearGradient>
+    <linearGradient id="purpleUser" gradientUnits="userSpaceOnUse" x1="457.18" y1="679.22" x2="742.82" y2="725.54">
+      <stop offset="0" stop-color="#D946FF"/><stop offset=".55" stop-color="#8B20F5"/><stop offset="1" stop-color="#4B0DBB"/>
+    </linearGradient>
+  </defs>
+  <g transform="translate(0 5)">
+<!-- shopping bag / stylized D -->
+    <path d="M424 174 Q424 137 462 137 H738 Q776 137 776 175 V449 Q776 489 736 489 H464 Q424 489 424 449 Z"
+          fill="none" stroke="currentColor" stroke-width="20" stroke-linejoin="round"/>
+    <path d="M505 178 V143 Q505 64 600 64 Q695 64 695 143 V178" fill="none" stroke="currentColor" stroke-width="25" stroke-linecap="round"/>
+    <!-- inner D counter -->
+    <path d="M526 221 H630 Q712 221 712 311 Q712 401 630 401 H526 Z" fill="none"/>
+    <path d="M526 221 H626 Q712 221 712 311 Q712 401 626 401 H526" fill="none" stroke="currentColor" stroke-width="12" stroke-linecap="round" stroke-linejoin="round"/>
+    <!-- cart -->
+    <g fill="none" stroke="currentColor" stroke-width="15" stroke-linecap="round" stroke-linejoin="round">
+      <path d="M548 263 H576 L592 340 Q596 357 614 357 H682 Q699 357 705 340 L720 292 H589"/>
+      <path d="M607 310 H704 M615 336 H696" stroke-width="8"/>
+      <path d="M628 295 L637 350 M670 295 L670 350" stroke-width="7"/>
+    </g>
+    <circle cx="619" cy="382" r="11" fill="currentColor"/><circle cx="688" cy="382" r="11" fill="currentColor"/>
+    <!-- orbit / speed stroke -->
+    <path d="M330 428 Q453 538 710 464 Q836 428 885 326 Q829 395 734 413 Q524 457 370 386" fill="none" stroke="currentColor" stroke-width="17" stroke-linecap="round"/>
+    <path d="M771 206 Q839 160 890 198" fill="none" stroke="currentColor" stroke-width="8" stroke-linecap="round" opacity=".9"/>
+    <!-- small sparkle -->
+    <path d="M830 112 L840 140 L868 150 L840 160 L830 188 L820 160 L792 150 L820 140 Z" fill="currentColor"/>
+  </g>
+</svg>

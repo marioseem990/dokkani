@@ -1,7 +1,7 @@
 // Brand assets in one place.
 // To swap the logo: drop the new file in web/public/ and change LOGO_SRC here
 // (or overwrite /logo.svg). Nothing else in the app needs to change.
-export const LOGO_SRC = '/home/logo/nav-lockup.svg';
+export const LOGO_SRC = '/brand/svg/dokkany-lockup-horizontal-on-light.svg';
 export const BRAND_NAME = 'دكاني';
 export const BRAND_TAGLINE = 'متجرك في لينك واحد';
 

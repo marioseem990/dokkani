@@ -73,6 +73,7 @@ export default function Storefront({ username }) {
   return (
     <div className="shop">
       <div className="shop-head">
+        <img className="shop-brand" src="/brand/svg/dokkany-lockup-horizontal.svg" alt="دكاني" />
         <div className="av">{data.store.storeName.slice(0, 1)}</div>
         <h1>{data.store.storeName}</h1>
         {data.store.bio ? <div className="bio">{data.store.bio}</div> : null}
