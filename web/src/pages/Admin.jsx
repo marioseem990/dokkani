@@ -37,6 +37,21 @@ export default function Admin() {
     }
   }
 
+  async function removeSeller(id, name) {
+    if (!window.confirm(`حذف المتجر «${name}» نهائياً؟ هيتحذف معاه المنتجات والطلبات والرسايل.`)) return;
+    setBusy(id);
+    setErr('');
+    try {
+      await api(`/admin/sellers/${id}`, { method: 'DELETE' });
+      toast('تم حذف المتجر');
+      await load();
+    } catch (e) {
+      setErr(e.message);
+    } finally {
+      setBusy('');
+    }
+  }
+
   const shown = (rows || []).filter((r) => {
     const term = q.trim().toLowerCase();
     if (!term) return true;
@@ -103,6 +118,9 @@ export default function Admin() {
                         + {days === 365 ? 'سنة' : '٣٠ يوم'}
                       </button>
                     ) : null}
+                    <button className="btn ghost sm" disabled={busy === r.id} onClick={() => removeSeller(r.id, r.storeName)}>
+                      حذف
+                    </button>
                   </div>
                 </td>
               </tr>

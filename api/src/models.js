@@ -18,7 +18,6 @@ const sellerSchema = new Schema(
     resetCodeHash: { type: String, default: '' },
     resetCodeExpires: Date,
     resetAttempts: { type: Number, default: 0 },
-    resetDebug: { type: String, default: '' },
     metaPhoneNumberId: { type: String, default: '' },
     metaToken: { type: String, default: '' },
   },

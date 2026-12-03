@@ -127,7 +127,6 @@ router.post('/auth/forgot', wrap(async (req, res) => {
     seller.resetCodeHash = await bcrypt.hash(code, 10);
     seller.resetCodeExpires = new Date(Date.now() + 15 * 60 * 1000);
     seller.resetAttempts = 0;
-    if (process.env.MAIL_DIAG === '1') seller.resetDebug = code;
     await seller.save();
     sendResetCode(seller, code).catch(() => {});
   }
@@ -594,13 +593,6 @@ router.get('/plan', (req, res) => {
   });
 });
 
-// temporary delivery diagnostic, only alive when MAIL_DIAG=1
-router.get('/admin/mail/diag', auth, adminOnly, wrap(async (req, res) => {
-  if (process.env.MAIL_DIAG !== '1') return res.status(404).json({ error: 'not_found' });
-  const seller = await Seller.findOne({ email: String(req.query.email || '').toLowerCase().trim() });
-  res.json({ ok: true, pending: Boolean(seller?.resetCodeHash), code: seller?.resetDebug || null });
-}));
-
 router.get('/admin/assistant/models', auth, adminOnly, wrap(async (req, res) => {
   res.json(await listModels());
 }));
@@ -622,6 +614,17 @@ router.get('/admin/sellers', auth, adminOnly, wrap(async (req, res) => {
       createdAt: s.createdAt,
     })),
   });
+}));
+
+router.delete('/admin/sellers/:id', auth, adminOnly, wrap(async (req, res) => {
+  const seller = await Seller.findById(req.params.id);
+  if (!seller) return res.status(404).json({ error: 'البائع مش موجود' });
+  if (isAdmin(seller)) return res.status(400).json({ error: 'مش ممكن تحذف حساب المالك' });
+  await Product.deleteMany({ sellerId: seller._id });
+  await Order.deleteMany({ sellerId: seller._id });
+  await Message.deleteMany({ sellerId: seller._id });
+  await seller.deleteOne();
+  res.json({ ok: true });
 }));
 
 router.post('/admin/sellers/:id/plan', auth, adminOnly, wrap(async (req, res) => {
