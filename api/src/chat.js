@@ -35,7 +35,7 @@ function offline(message) {
 }
 
 export async function askAssistant(messages, ip) {
-  const key = process.env.GEMINI_API_KEY || process.env.GOOGLE_API_KEY;
+  const key = (process.env.GEMINI_API_KEY || process.env.GOOGLE_API_KEY || '').trim();
   if (!key) return offline('المساعد مش مفعّل على السيرفر دلوقتي. كلم صاحب المتجر على واتساب.');
   if (rateLimited(ip)) {
     return {
@@ -89,7 +89,7 @@ export async function askAssistant(messages, ip) {
 
 // admin diagnostics: which models this key can actually use (no secrets returned)
 export async function listModels() {
-  const key = process.env.GEMINI_API_KEY || process.env.GOOGLE_API_KEY;
+  const key = (process.env.GEMINI_API_KEY || process.env.GOOGLE_API_KEY || '').trim();
   if (!key) return { ok: false, error: 'no_key' };
   try {
     const res = await fetch('https://generativelanguage.googleapis.com/v1beta/models?pageSize=200', {
