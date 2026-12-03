@@ -40,12 +40,28 @@ export default function Upgrade() {
       ) : null}
 
       <div className="card" style={{ marginBottom: 16 }}>
+        <div className="card-title">السعر</div>
+        <div className="plan-tabs">
+          <div className="plan-tab on">
+            <b style={{ textDecoration: 'line-through', color: '#9ca3af', fontSize: 18, display: 'inline-block', marginInlineEnd: 8 }}>٢٥٠ ج.م</b>
+            <b>١٤٩ ج.م</b>
+            <span>كل شهر · <span style={{ background: '#111827', color: '#fff', borderRadius: 999, padding: '1px 8px', fontSize: 11 }}>خصم خاص</span></span>
+          </div>
+          <div className="plan-tab">
+            <b style={{ textDecoration: 'line-through', color: '#9ca3af', fontSize: 18, display: 'inline-block', marginInlineEnd: 8 }}>٢٤٩٠ ج.م</b>
+            <b>١٤٩٠ ج.م</b>
+            <span>كل سنة · <span style={{ background: '#111827', color: '#fff', borderRadius: 999, padding: '1px 8px', fontSize: 11 }}>خصم خاص</span></span>
+          </div>
+        </div>
+      </div>
+
+      <div className="card" style={{ marginBottom: 16 }}>
         <div className="card-title">اللي بتضيفه برو</div>
         <ul className="lp-ticks" style={{ marginTop: 14 }}>
           {(config?.features || []).map((f) => <li key={f}>{f}</li>)}
         </ul>
         <p className="small muted" style={{ marginTop: 12 }}>
-          دكاني مجاني بالكامل دلوقتي. بنفعّل برو للأصحاب اللي محتاجين الحدود الأعلى، وبنظبط التفاصيل معاك على واتساب.
+          بنفعّل برو للأصحاب اللي محتاجين الحدود الأعلى، وبنظبط التفاصيل معاك على واتساب.
         </p>
       </div>
 

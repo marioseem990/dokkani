@@ -97,6 +97,14 @@ export default function Overview() {
                 ? `برو شغال لحد ${new Date(seller.proUntil).toLocaleDateString('ar-EG')}. منتجات غير محدودة ومن غير علامة دكاني.`
                 : 'الخطة المجانية: لحد ١٠ منتجات، وعلامة «مدعوم بدكاني» في آخر صفحة متجرك.'}
             </p>
+            {seller?.plan === 'pro' ? null : (
+              <div style={{ display: 'flex', alignItems: 'center', gap: 8, marginTop: 10, flexWrap: 'wrap' }}>
+                <span style={{ textDecoration: 'line-through', color: '#9ca3af', fontWeight: 700 }}>٢٥٠ ج.م</span>
+                <span style={{ fontWeight: 800, fontSize: 18 }}>١٤٩ ج.م</span>
+                <span className="small muted">/ شهر</span>
+                <span style={{ background: '#111827', color: '#fff', borderRadius: 999, padding: '2px 8px', fontSize: 11, fontWeight: 700 }}>خصم خاص</span>
+              </div>
+            )}
             <a
               className="btn block sm"
               style={{ marginTop: 10 }}

@@ -157,9 +157,12 @@ export default function Landing() {
               <Link className="btn block" to="/signup">ابدأ دلوقتي</Link>
             </article>
             <article className="lp-plan">
-              <div className="lp-plan-tag soon">قريباً</div>
+              <div className="lp-plan-tag soon">خصم خاص</div>
               <h3>خطة المحترفين</h3>
-              <div className="lp-price muted-price">قيد التحضير</div>
+              <div className="lp-price">
+                ١٤٩ <span>ج.م / شهر</span>
+                <span style={{ textDecoration: 'line-through', color: '#9ca3af', fontSize: 15, marginInlineStart: 8 }}>٢٥٠</span>
+              </div>
               <ul className="lp-ticks muted-ticks">
                 <li>إرسال تلقائي على واتساب من غير ضغطة</li>
                 <li>تقارير مبيعات وأفضل المنتجات</li>
