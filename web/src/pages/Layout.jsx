@@ -28,7 +28,7 @@ export default function Layout() {
     <div className="shell">
       <aside className="side">
         <div className="brand">
-          <Logo size={30} />
+          <Logo size={48} />
         </div>
         <nav>
           <NavLink to="/app" end>📊 <span>نظرة عامة</span></NavLink>

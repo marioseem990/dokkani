@@ -35,7 +35,7 @@ export default function Auth({ mode }) {
     <div className="auth-wrap">
       <div style={{ width: '100%', maxWidth: 420 }}>
         <Link to="/" className="logo" style={{ justifyContent: 'center', marginBottom: 18 }}>
-          <Logo size={30} />
+          <Logo size={50} />
         </Link>
         <div className="auth-card">
           <div className="tabs">

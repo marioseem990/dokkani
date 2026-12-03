@@ -5,7 +5,7 @@ export const LOGO_SRC = '/brand/svg/dokkany-lockup-horizontal-on-light.svg';
 export const BRAND_NAME = 'دكاني';
 export const BRAND_TAGLINE = 'متجرك في لينك واحد';
 
-export function Logo({ size = 34, withName = false, light = false }) {
+export function Logo({ size = 48, withName = false, light = false }) {
   return (
     <span className="logo" style={light ? { color: '#fff' } : undefined}>
       <img

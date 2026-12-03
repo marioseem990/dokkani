@@ -484,8 +484,8 @@ tbody tr:last-child td { border-bottom: 0; }
 }
 
 /* storefront brand line */
-.shop-brand { height: 20px; width: auto; display: block; margin-bottom: 14px; opacity: .95; }
-@media (min-width: 700px) { .shop-brand { height: 24px; margin-bottom: 18px; } }
+.shop-brand { height: 36px; width: auto; display: block; margin-bottom: 14px; opacity: .95; }
+@media (min-width: 700px) { .shop-brand { height: 40px; margin-bottom: 18px; } }
 
 /* ============ plan / upgrade ============ */
 .plan-tabs { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
