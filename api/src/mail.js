@@ -1,39 +1,37 @@
-// Mail over HTTPS only (port 443). Render blocks outbound SMTP ports, so there is no SMTP path.
-// Settings come from the environment: BREVO_API_KEY, MAIL_FROM, MAIL_NAME, NOTIFY_EMAIL.
+// Mail goes out over HTTPS only (port 443). Render blocks outbound SMTP ports.
+// Delivery is a Google Apps Script web app owned by the project's Google account:
+// it receives {key, to, subject, text} and sends with MailApp, so the From address
+// is that account's own address. Env: APPS_SCRIPT_URL, APPS_SCRIPT_KEY, MAIL_NAME, NOTIFY_EMAIL.
 
-const BREVO_ENDPOINT = 'https://api.brevo.com/v3/smtp/email';
+const SCRIPT_URL = () => (process.env.APPS_SCRIPT_URL || '').trim();
+const SCRIPT_KEY = () => (process.env.APPS_SCRIPT_KEY || '').trim();
 
 export function mailConfigured() {
-  return Boolean(process.env.BREVO_API_KEY && (process.env.MAIL_FROM || process.env.NOTIFY_EMAIL));
+  return Boolean(SCRIPT_URL() && SCRIPT_KEY() && (process.env.NOTIFY_EMAIL || process.env.MAIL_FROM));
 }
 
-const fromAddress = () => process.env.MAIL_FROM || process.env.NOTIFY_EMAIL;
-
 async function send({ to, subject, text }) {
-  const key = (process.env.BREVO_API_KEY || '').trim();
-  if (!key) {
-    console.log('mail skipped: no provider key');
+  const url = SCRIPT_URL();
+  const key = SCRIPT_KEY();
+  if (!url || !key) {
+    console.log('mail skipped: relay not configured');
     return { ok: false, error: 'not_configured' };
   }
   if (!to) return { ok: false, error: 'no_recipient' };
   try {
-    const res = await fetch(BREVO_ENDPOINT, {
+    const res = await fetch(url, {
       method: 'POST',
-      headers: { 'api-key': key, 'Content-Type': 'application/json', Accept: 'application/json' },
-      body: JSON.stringify({
-        sender: { email: fromAddress(), name: process.env.MAIL_NAME || 'دكاني' },
-        to: [{ email: to }],
-        subject,
-        textContent: text,
-      }),
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ key, to, subject, text, name: process.env.MAIL_NAME || 'دكاني' }),
+      redirect: 'follow',
     });
-    const data = await res.json().catch(() => ({}));
-    if (!res.ok) {
-      console.error('mail failed', res.status, data?.code || '', String(data?.message || '').slice(0, 160));
-      return { ok: false, error: 'provider_' + res.status };
+    const body = (await res.text()).trim();
+    if (!res.ok || !body.startsWith('ok')) {
+      console.error('mail failed', res.status, body.slice(0, 120));
+      return { ok: false, error: 'relay_' + res.status + '_' + body.slice(0, 40) };
     }
-    console.log('mail sent', data?.messageId || '');
-    return { ok: true, messageId: data?.messageId || '', response: 'HTTP ' + res.status };
+    console.log('mail sent', to, subject);
+    return { ok: true, response: 'ok' };
   } catch (err) {
     console.error('mail failed', String(err.message || err).slice(0, 160));
     return { ok: false, error: String(err.message || err).slice(0, 160) };
