@@ -4,6 +4,8 @@ import jwt from 'jsonwebtoken';
 import { Seller, Product, Order, Message } from './models.js';
 import { normalizePhone, readReply, slugifyUsername, RESERVED } from './utils.js';
 import { sendOrderConfirmation, notifySellerNewOrder, logInbound, sendText, findSellerForWebhook } from './whatsapp.js';
+import { limit, clientIp } from './security.js';
+import crypto from 'node:crypto';
 import { PLANS, PRO_FEATURES, isAdmin, isPro, publicPlan, FREE_PRODUCT_LIMIT, ownerWhatsapp } from './plan.js';
 import { askAssistant, listModels, probeModel, writePost } from './chat.js';
 
@@ -13,7 +15,16 @@ const wrap = (fn) => (req, res) => fn(req, res).catch((err) => {
   res.status(500).json({ error: 'حصلت مشكلة في السيرفر' });
 });
 
-const secret = () => process.env.JWT_SECRET || 'dev-secret-change-me';
+let devSecret = null;
+const secret = () => {
+  if (process.env.JWT_SECRET) return process.env.JWT_SECRET;
+  // never fall back to a shared default: a random per-process secret is unguessable
+  if (!devSecret) {
+    console.error('JWT_SECRET is not set; using a random per-process secret (sessions reset on restart)');
+    devSecret = crypto.randomBytes(32).toString('hex');
+  }
+  return devSecret;
+};
 const sign = (seller) => jwt.sign({ id: String(seller._id) }, secret(), { expiresIn: '30d' });
 
 export function publicSeller(s) {
@@ -74,6 +85,9 @@ async function auth(req, res, next) {
 /* ---------------- auth ---------------- */
 
 router.post('/auth/signup', wrap(async (req, res) => {
+  if (limit(`signup:${clientIp(req)}`, 8, 60 * 60 * 1000)) {
+    return res.status(429).json({ error: 'عملت حسابات كتير من نفس الجهاز. جرّب بعد شوية.' });
+  }
   const { storeName, username, email, password, phone, bio } = req.body || {};
   if (!storeName || !username || !email || !password) return res.status(400).json({ error: 'كل الحقول مطلوبة' });
   if (String(password).length < 6) return res.status(400).json({ error: 'الباسورد 6 حروف على الأقل' });
@@ -96,6 +110,10 @@ router.post('/auth/signup', wrap(async (req, res) => {
 
 router.post('/auth/login', wrap(async (req, res) => {
   const { email, password } = req.body || {};
+  const key = `login:${clientIp(req)}:${String(email || '').toLowerCase().trim()}`;
+  if (limit(key, 12, 15 * 60 * 1000)) {
+    return res.status(429).json({ error: 'محاولات دخول كتير. استنى ربع ساعة وجرّب تاني.' });
+  }
   const seller = await Seller.findOne({ email: String(email || '').toLowerCase().trim() });
   if (!seller) return res.status(401).json({ error: 'الإيميل أو الباسورد غلط' });
   const ok = await bcrypt.compare(String(password || ''), seller.passwordHash);
@@ -354,7 +372,6 @@ router.get('/public/:username', wrap(async (req, res) => {
       username: seller.username,
       bio: seller.bio,
       shippingFee: seller.shippingFee,
-      phone: seller.phone,
       plan: isPro(seller) ? 'pro' : 'free',
       poweredBy: !isPro(seller),
     },
@@ -363,6 +380,9 @@ router.get('/public/:username', wrap(async (req, res) => {
 }));
 
 router.post('/public/:username/orders', wrap(async (req, res) => {
+  if (limit(`order:${clientIp(req)}`, 20, 10 * 60 * 1000)) {
+    return res.status(429).json({ error: 'بعثت أوردرات كتير. استنى شوية وجرّب تاني.' });
+  }
   const seller = await Seller.findOne({ username: String(req.params.username).toLowerCase() });
   if (!seller) return res.status(404).json({ error: 'المتجر مش موجود' });
   try {
@@ -405,6 +425,17 @@ async function applyReply(seller, order, fromPhone, body, buttonId) {
 }
 
 router.post('/whatsapp/webhook', wrap(async (req, res) => {
+  const appSecret = process.env.META_APP_SECRET;
+  if (appSecret) {
+    const sig = String(req.headers['x-hub-signature-256'] || '');
+    const raw = req.rawBody ? req.rawBody : Buffer.from(JSON.stringify(req.body || {}));
+    const mine = 'sha256=' + crypto.createHmac('sha256', appSecret).update(raw).digest('hex');
+    const a = Buffer.from(sig);
+    const b = Buffer.from(mine);
+    if (a.length !== b.length || !crypto.timingSafeEqual(a, b)) {
+      return res.sendStatus(403);
+    }
+  }
   res.sendStatus(200);
   try {
     const body = req.body || {};

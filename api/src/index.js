@@ -6,12 +6,17 @@ import fs from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import { connectDb } from './db.js';
 import routes from './routes.js';
+import { securityHeaders } from './security.js';
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const app = express();
 app.set('trust proxy', 1);
-app.use(cors());
-app.use(express.json({ limit: '4mb' }));
+app.disable('x-powered-by');
+app.use(securityHeaders);
+// same-origin by default; add extra origins with APP_ORIGINS (comma separated)
+const allowedOrigins = (process.env.APP_ORIGINS || '').split(',').map((o) => o.trim()).filter(Boolean);
+app.use(cors({ origin: allowedOrigins.length ? allowedOrigins : false }));
+app.use(express.json({ limit: '2mb', verify: (req, res, buf) => { req.rawBody = buf; } }));
 
 app.use('/api', routes);
 
