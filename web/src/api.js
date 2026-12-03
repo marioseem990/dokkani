@@ -22,6 +22,7 @@ export async function api(path, { method = 'GET', body } = {}) {
   if (!res.ok) {
     const err = new Error(data.error || 'حصلت مشكلة، جرّب تاني');
     err.status = res.status;
+    err.data = data;
     throw err;
   }
   return data;

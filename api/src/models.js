@@ -20,6 +20,11 @@ const sellerSchema = new Schema(
     resetAttempts: { type: Number, default: 0 },
     metaPhoneNumberId: { type: String, default: '' },
     metaToken: { type: String, default: '' },
+    totpSecret: { type: String, default: '' },
+    totpEnabled: { type: Boolean, default: false },
+    recoveryHashes: { type: [String], default: [] },
+    aiMonth: { type: String, default: '' },
+    aiCount: { type: Number, default: 0 },
   },
   { timestamps: true }
 );

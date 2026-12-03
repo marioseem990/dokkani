@@ -9,6 +9,8 @@ import { sendSignupNotice, sendResetCode, mailConfigured } from './mail.js';
 import crypto from 'node:crypto';
 import { PLANS, PRO_FEATURES, isAdmin, isPro, publicPlan, FREE_PRODUCT_LIMIT, ownerWhatsapp } from './plan.js';
 import { askAssistant, listModels, probeModel, writePost } from './chat.js';
+import { newSecret, verifyCode, otpauthUrl, newRecoveryCodes } from './twofa.js';
+import { runBackup, lastBackup } from './backup.js';
 
 const router = express.Router();
 const wrap = (fn) => (req, res) => fn(req, res).catch((err) => {
@@ -40,6 +42,7 @@ export function publicSeller(s) {
     whatsappMode: s.whatsappMode,
     metaPhoneNumberId: s.metaPhoneNumberId,
     hasMetaToken: Boolean(s.metaToken),
+    twoFactorEnabled: Boolean(s.totpEnabled),
     ...publicPlan(s),
     createdAt: s.createdAt,
   };
@@ -82,6 +85,55 @@ async function auth(req, res, next) {
     return res.status(401).json({ error: 'الجلسة انتهت، سجّل الدخول تاني' });
   }
 }
+
+async function optionalAuth(req, res, next) {
+  const header = req.headers.authorization || '';
+  const token = header.startsWith('Bearer ') ? header.slice(7) : '';
+  if (!token) return next();
+  try {
+    const payload = jwt.verify(token, secret());
+    req.seller = await Seller.findById(payload.id);
+  } catch {
+    req.seller = null;
+  }
+  return next();
+}
+
+/* ---- monthly AI quota: one counter per seller per calendar month ---- */
+
+const aiMonthKey = () => new Date().toISOString().slice(0, 7);
+
+export function aiCap(seller) {
+  const base = Number(process.env.AI_MONTHLY_CAP || 0) || 200;
+  return isPro(seller) ? base * 5 : base;
+}
+
+async function takeAiCredit(seller) {
+  const month = aiMonthKey();
+  const cap = aiCap(seller);
+  let doc = await Seller.findOneAndUpdate(
+    { _id: seller._id, aiMonth: month, aiCount: { $lt: cap } },
+    { $inc: { aiCount: 1 } },
+    { new: true }
+  );
+  if (!doc) {
+    // first request of a new month (or a doc that predates the counter)
+    doc = await Seller.findOneAndUpdate(
+      { _id: seller._id, aiMonth: { $ne: month } },
+      { $set: { aiMonth: month, aiCount: 1 } },
+      { new: true }
+    );
+  }
+  if (!doc) {
+    const cur = await Seller.findById(seller._id).lean();
+    console.log(`ai quota refused seller=${seller.username} month=${month} used=${cur?.aiCount ?? '?'} cap=${cap}`);
+    return { ok: false, used: cur?.aiCount ?? cap, cap, month };
+  }
+  console.log(`ai usage seller=${seller.username} month=${month} used=${doc.aiCount} cap=${cap}`);
+  return { ok: true, used: doc.aiCount, cap, month };
+}
+
+const aiRefusal = (cap) => `خلصت حصتك الشهرية من المساعد الذكي (${cap} طلب). الحصة بتتجدد أول الشهر الجاي.`;
 
 /* ---------------- auth ---------------- */
 
@@ -166,11 +218,15 @@ router.post('/auth/reset', wrap(async (req, res) => {
   seller.resetCodeExpires = undefined;
   seller.resetAttempts = 0;
   await seller.save();
-  res.json({ token: sign(seller), seller: publicSeller(seller) });
+  // a password reset must not bypass two-factor: no token when 2FA is on
+  if (seller.totpEnabled) {
+    return res.json({ twoFactor: true, message: 'الباسورد اتغيّر. سجّل دخول بالكود من تطبيق الأوثنتيكيتور.' });
+  }
+  return res.json({ token: sign(seller), seller: publicSeller(seller) });
 }));
 
 router.post('/auth/login', wrap(async (req, res) => {
-  const { email, password } = req.body || {};
+  const { email, password, code, recoveryCode } = req.body || {};
   const key = `login:${clientIp(req)}:${String(email || '').toLowerCase().trim()}`;
   if (limit(key, 12, 15 * 60 * 1000)) {
     return res.status(429).json({ error: 'محاولات دخول كتير. استنى ربع ساعة وجرّب تاني.' });
@@ -179,7 +235,81 @@ router.post('/auth/login', wrap(async (req, res) => {
   if (!seller) return res.status(401).json({ error: 'الإيميل أو الباسورد غلط' });
   const ok = await bcrypt.compare(String(password || ''), seller.passwordHash);
   if (!ok) return res.status(401).json({ error: 'الإيميل أو الباسورد غلط' });
+  if (seller.totpEnabled) {
+    const hasCode = Boolean(code || recoveryCode);
+    if (!hasCode) {
+      return res.status(401).json({ twoFactor: true, error: 'اكتب كود المصادقة من تطبيق الأوثنتيكيتور' });
+    }
+    let passed = false;
+    if (code) passed = verifyCode(seller.totpSecret, code);
+    if (!passed && recoveryCode) {
+      const h = hashRecovery(recoveryCode);
+      const list = seller.recoveryHashes || [];
+      if (list.includes(h)) {
+        seller.recoveryHashes = list.filter((x) => x !== h);
+        await seller.save();
+        passed = true;
+        console.log(`2fa recovery code used seller=${seller.username} left=${seller.recoveryHashes.length}`);
+      }
+    }
+    if (!passed) {
+      console.log(`2fa rejected seller=${seller.username} ip=${clientIp(req)}`);
+      return res.status(401).json({ twoFactor: true, error: 'الكود غلط. جرّب كود جديد أو كود استرجاع.' });
+    }
+  }
   res.json({ token: sign(seller), seller: publicSeller(seller) });
+}));
+
+/* ---------------- two-factor (TOTP) ---------------- */
+
+function hashRecovery(value) {
+  const norm = String(value || '').toUpperCase().replace(/[^A-Z0-9]/g, '');
+  return crypto.createHash('sha256').update(norm).digest('hex');
+}
+
+router.get('/auth/2fa', auth, wrap(async (req, res) => {
+  res.json({
+    enabled: Boolean(req.seller.totpEnabled),
+    recoveryLeft: (req.seller.recoveryHashes || []).length,
+  });
+}));
+
+router.post('/auth/2fa/setup', auth, wrap(async (req, res) => {
+  const s = req.seller;
+  const secretValue = newSecret();
+  s.totpSecret = secretValue;
+  s.totpEnabled = false;
+  s.recoveryHashes = [];
+  await s.save();
+  res.json({ secret: secretValue, otpauth: otpauthUrl(secretValue, s.email) });
+}));
+
+router.post('/auth/2fa/enable', auth, wrap(async (req, res) => {
+  const s = req.seller;
+  if (!s.totpSecret) return res.status(400).json({ error: 'ابدأ الإعداد الأول' });
+  if (!verifyCode(s.totpSecret, req.body?.code)) {
+    return res.status(400).json({ error: 'الكود غلط. جرّب الكود اللي في التطبيق دلوقتي.' });
+  }
+  const codes = newRecoveryCodes(8);
+  s.recoveryHashes = codes.map(hashRecovery);
+  s.totpEnabled = true;
+  await s.save();
+  console.log(`2fa enabled seller=${s.username} recoveryCodes=${codes.length}`);
+  res.json({ ok: true, recoveryCodes: codes });
+}));
+
+router.post('/auth/2fa/disable', auth, wrap(async (req, res) => {
+  const s = req.seller;
+  if (!s.totpEnabled) return res.json({ ok: true });
+  const byCode = verifyCode(s.totpSecret, req.body?.code);
+  const byRecovery = Boolean(req.body?.recoveryCode) && (s.recoveryHashes || []).includes(hashRecovery(req.body.recoveryCode));
+  if (!byCode && !byRecovery) return res.status(400).json({ error: 'الكود غلط' });
+  s.totpEnabled = false;
+  s.totpSecret = '';
+  s.recoveryHashes = [];
+  await s.save();
+  console.log(`2fa disabled seller=${s.username}`);
+  res.json({ ok: true });
 }));
 
 router.get('/me', auth, wrap(async (req, res) => {
@@ -194,8 +324,14 @@ router.get('/me', auth, wrap(async (req, res) => {
     Product.countDocuments({ sellerId, active: true, stock: { $lte: 2 } }),
   ]);
   const counts = byStatus.reduce((acc, r) => ({ ...acc, [r._id]: r.n }), {});
+  const month = aiMonthKey();
   res.json({
     seller: publicSeller(req.seller),
+    ai: {
+      used: req.seller.aiMonth === month ? req.seller.aiCount : 0,
+      cap: aiCap(req.seller),
+      month,
+    },
     stats: {
       orders: total,
       counts,
@@ -571,6 +707,13 @@ router.post('/ads', auth, wrap(async (req, res) => {
   const product = String(b.product || '').trim().slice(0, 120);
   if (product.length < 2) return res.status(400).json({ error: 'اكتب اسم المنتج الأول' });
   if (adLimited(req.seller._id)) return res.status(429).json({ error: 'كتبت نصوص كتير في وقت قصير، جرّب بعد شوية' });
+  const credit = await takeAiCredit(req.seller);
+  if (!credit.ok) {
+    return res.status(429).json({
+      error: `خلصت حصتك الشهرية من كتابة نصوص الإعلانات (${credit.cap} طلب). الحصة بتتجدد أول الشهر الجاي.`,
+      ai: credit,
+    });
+  }
   const r = await writePost({
     product,
     price: String(b.price || '').trim().slice(0, 12),
@@ -644,15 +787,42 @@ router.post('/admin/sellers/:id/plan', auth, adminOnly, wrap(async (req, res) =>
   res.json({ ok: true, seller: publicSeller(seller) });
 }));
 
+/* ---------------- scheduled backup trigger ---------------- */
+
+function backupKeyOk(value) {
+  const expected = process.env.BACKUP_KEY || '';
+  if (!expected) return false;
+  const a = Buffer.from(String(value || ''));
+  const b = Buffer.from(expected);
+  return a.length === b.length && crypto.timingSafeEqual(a, b);
+}
+
+router.get('/cron/backup', wrap(async (req, res) => {
+  if (!process.env.BACKUP_KEY) return res.status(503).json({ error: 'مفتاح النسخ الاحتياطي مش متظبط' });
+  if (!backupKeyOk(req.query.key)) return res.status(403).json({ error: 'forbidden' });
+  const record = await runBackup('cron');
+  res.status(record.ok ? 200 : 500).json(record);
+}));
+
+router.get('/cron/backup/status', wrap(async (req, res) => {
+  if (!backupKeyOk(req.query.key)) return res.status(403).json({ error: 'forbidden' });
+  const last = await lastBackup();
+  res.json({ last: last ? { takenAt: last.takenAt, bytes: last.bytes, filename: last.filename, reason: last.reason } : null });
+}));
+
 /* ---------------- assistant ---------------- */
 
-router.post('/chat', wrap(async (req, res) => {
+router.post('/chat', optionalAuth, wrap(async (req, res) => {
   const messages = Array.isArray(req.body?.messages) ? req.body.messages : [];
   const cleaned = messages
     .filter((m) => m && typeof m.text === 'string' && m.text.trim())
     .slice(-8)
     .map((m) => ({ role: m.role === 'assistant' ? 'model' : 'user', text: m.text.trim().slice(0, 1000) }));
   if (!cleaned.length) return res.status(400).json({ error: 'اكتب سؤالك' });
+  if (req.seller) {
+    const credit = await takeAiCredit(req.seller);
+    if (!credit.ok) return res.status(429).json({ error: aiRefusal(credit.cap), ai: credit });
+  }
   const out = await askAssistant(cleaned, req.ip);
   res.status(out.status || 200).json(out.body);
 }));

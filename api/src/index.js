@@ -7,6 +7,7 @@ import { fileURLToPath } from 'node:url';
 import { connectDb } from './db.js';
 import routes from './routes.js';
 import { securityHeaders } from './security.js';
+import { startBackupScheduler } from './backup.js';
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const app = express();
@@ -35,7 +36,10 @@ if (fs.existsSync(path.join(webDir, 'index.html'))) {
 
 const port = process.env.PORT || 4000;
 connectDb()
-  .then(() => app.listen(port, () => console.log(`dokkani api listening on ${port}`)))
+  .then(() => {
+    app.listen(port, () => console.log(`dokkani api listening on ${port}`));
+    startBackupScheduler();
+  })
   .catch((err) => {
     console.error('db connection failed', err);
     process.exit(1);

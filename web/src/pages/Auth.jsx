@@ -14,6 +14,8 @@ export default function Auth({ mode }) {
   const [reset, setReset] = useState({ code: '', password: '' });
   const [sent, setSent] = useState('');
   const [done, setDone] = useState('');
+  const [twoFactor, setTwoFactor] = useState(false);
+  const [otp, setOtp] = useState('');
   const set = (k) => (e) => setForm({ ...form, [k]: e.target.value });
 
   async function submit(e) {
@@ -22,11 +24,22 @@ export default function Auth({ mode }) {
     setBusy(true);
     try {
       const path = tab === 'login' ? '/auth/login' : '/auth/signup';
-      const body = tab === 'login' ? { email: form.email, password: form.password } : form;
+      let body;
+      if (tab === 'login') {
+        body = { email: form.email, password: form.password };
+        if (twoFactor) {
+          const entered = otp.trim();
+          if (/^\d{6}$/.test(entered)) body.code = entered;
+          else body.recoveryCode = entered;
+        }
+      } else {
+        body = form;
+      }
       const data = await api(path, { method: 'POST', body });
       setToken(data.token);
       nav('/app', { replace: true });
     } catch (e2) {
+      if (e2.data && e2.data.twoFactor) setTwoFactor(true);
       setErr(e2.message);
     } finally {
       setBusy(false);
@@ -53,8 +66,15 @@ export default function Auth({ mode }) {
     setBusy(true);
     try {
       const d = await api('/auth/reset', { method: 'POST', body: { email: form.email, code: reset.code, password: reset.password } });
-      setToken(d.token);
-      nav('/app', { replace: true });
+      if (d.token) {
+        setToken(d.token);
+        nav('/app', { replace: true });
+      } else {
+        setForgot(false);
+        setTab('login');
+        setTwoFactor(true);
+        setDone(d.message || 'الباسورد اتغيّر. سجّل دخول بالكود.');
+      }
     } catch (e2) {
       setErr(e2.message);
     } finally {
@@ -110,6 +130,7 @@ export default function Auth({ mode }) {
           <p className="sub">{tab === 'login' ? 'ادخل على لوحة تحكم متجرك.' : 'دقيقة واحدة وتلاقي لينك متجرك جاهز.'}</p>
 
           {err ? <div className="err">{err}</div> : null}
+          {done ? <div className="ok-note">{done}</div> : null}
 
           <form onSubmit={submit}>
             {tab === 'signup' ? (
@@ -132,6 +153,20 @@ export default function Auth({ mode }) {
             <Field label="الباسورد">
               <input className="input" type="password" value={form.password} onChange={set('password')} placeholder="6 حروف على الأقل" required minLength={6} />
             </Field>
+            {tab === 'login' && twoFactor ? (
+              <Field label="كود المصادقة" hint="الكود ٦ أرقام من تطبيق الأوثنتيكيتور، أو كود استرجاع لو ضاع التطبيق.">
+                <input
+                  className="input"
+                  value={otp}
+                  onChange={(e) => setOtp(e.target.value)}
+                  placeholder="123456 أو A1B2C-D3E4F"
+                  dir="ltr"
+                  inputMode="numeric"
+                  autoFocus
+                  required
+                />
+              </Field>
+            ) : null}
             <button className="btn block" disabled={busy} type="submit">
               {busy ? 'لحظة...' : tab === 'login' ? 'دخول' : 'اعمل المتجر'}
             </button>
