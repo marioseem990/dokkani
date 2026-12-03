@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { api } from '../api.js';
 import { IconSparkle, IconCopy } from '../icons.jsx';
 
@@ -15,12 +15,17 @@ const KINDS = [
 ];
 
 export default function Ads() {
+  const [quota, setQuota] = useState(null);
   const [form, setForm] = useState({ product: '', price: '', offer: '', tone: 'ودّي', kind: 'بوست' });
   const [out, setOut] = useState('');
   const [busy, setBusy] = useState(false);
   const [err, setErr] = useState('');
   const [copied, setCopied] = useState(false);
   const set = (k) => (e) => setForm({ ...form, [k]: e.target.value });
+
+  useEffect(() => {
+    api('/me').then((d) => setQuota(d.ads)).catch(() => {});
+  }, []);
 
   async function write(e) {
     e.preventDefault();
@@ -54,6 +59,13 @@ export default function Ads() {
         <div>
           <h1 className="h1-sm">إعلاني</h1>
           <p className="muted">اكتب اسم المنتج والسعر، وأنا أكتبلك بوست جاهز للنشر على صفحتك.</p>
+          {quota ? (
+            <p className="small muted" style={{ marginTop: 6 }}>
+              {quota.unlimited
+                ? 'برو: كتابة نصوص من غير حد شهري.'
+                : `الخطة المجانية: فاضل ${Math.max(0, quota.cap - quota.used)} من ${quota.cap} نصوص الشهر ده.`}
+            </p>
+          ) : null}
         </div>
       </div>
 

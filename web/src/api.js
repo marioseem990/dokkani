@@ -28,6 +28,28 @@ export async function api(path, { method = 'GET', body } = {}) {
   return data;
 }
 
+export async function downloadCsv(path, filename) {
+  const token = getToken();
+  const res = await fetch(`/api${path}`, { headers: token ? { Authorization: `Bearer ${token}` } : {} });
+  if (!res.ok) {
+    let msg = 'التصدير فشل، جرّب تاني';
+    try {
+      const d = await res.json();
+      if (d && d.error) msg = d.error;
+    } catch {}
+    throw new Error(msg);
+  }
+  const blob = await res.blob();
+  const url = URL.createObjectURL(blob);
+  const a = document.createElement('a');
+  a.href = url;
+  a.download = filename;
+  document.body.appendChild(a);
+  a.click();
+  a.remove();
+  setTimeout(() => URL.revokeObjectURL(url), 2000);
+}
+
 export const money = (n) => new Intl.NumberFormat('en-US').format(Math.round(Number(n) || 0));
 
 export const PAYMENT_LABEL = { cod: 'الدفع عند الاستلام', instapay: 'انستاباي', vodafone_cash: 'فودافون كاش' };

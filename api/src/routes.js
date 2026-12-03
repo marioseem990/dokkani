@@ -7,7 +7,7 @@ import { sendOrderConfirmation, notifySellerNewOrder, logInbound, sendText, find
 import { limit, clientIp } from './security.js';
 import { sendSignupNotice, sendResetCode, mailConfigured } from './mail.js';
 import crypto from 'node:crypto';
-import { PLANS, PRO_FEATURES, isAdmin, isPro, publicPlan, FREE_PRODUCT_LIMIT, ownerWhatsapp } from './plan.js';
+import { PLANS, PRO_FEATURES, isAdmin, isPro, publicPlan, FREE_PRODUCT_LIMIT, FREE_ADS_MONTHLY, FREE_EXPORT_MONTHLY, ownerWhatsapp } from './plan.js';
 import { askAssistant, listModels, probeModel, writePost } from './chat.js';
 import { newSecret, verifyCode, otpauthUrl, newRecoveryCodes } from './twofa.js';
 import { runBackup, lastBackup } from './backup.js';
@@ -134,6 +134,31 @@ async function takeAiCredit(seller) {
 }
 
 const aiRefusal = (cap) => `خلصت حصتك الشهرية من المساعد الذكي (${cap} طلب). الحصة بتتجدد أول الشهر الجاي.`;
+
+/* ---- monthly «إعلاني» allowance: free plan has a fixed number of ad texts per month ---- */
+
+async function takeAdCredit(seller) {
+  if (isPro(seller)) return { ok: true, used: 0, cap: Infinity, month: aiMonthKey(), unlimited: true };
+  const month = aiMonthKey();
+  const cap = FREE_ADS_MONTHLY;
+  let doc = await Seller.findOneAndUpdate(
+    { _id: seller._id, adsMonth: month, adsCount: { $lt: cap } },
+    { $inc: { adsCount: 1 } },
+    { new: true }
+  );
+  if (!doc) {
+    doc = await Seller.findOneAndUpdate(
+      { _id: seller._id, adsMonth: { $ne: month } },
+      { $set: { adsMonth: month, adsCount: 1 } },
+      { new: true }
+    );
+  }
+  if (!doc) {
+    const cur = await Seller.findById(seller._id).lean();
+    return { ok: false, used: cur?.adsCount ?? cap, cap, month };
+  }
+  return { ok: true, used: doc.adsCount, cap, month };
+}
 
 /* ---------------- auth ---------------- */
 
@@ -298,6 +323,17 @@ router.post('/auth/2fa/enable', auth, wrap(async (req, res) => {
   res.json({ ok: true, recoveryCodes: codes });
 }));
 
+router.post('/auth/2fa/recovery/new', auth, wrap(async (req, res) => {
+  const s = req.seller;
+  if (!s.totpEnabled) return res.status(400).json({ error: 'المصادقة الثنائية مش مفعّلة' });
+  if (!verifyCode(s.totpSecret, req.body?.code)) return res.status(400).json({ error: 'الكود غلط' });
+  const codes = newRecoveryCodes(8);
+  s.recoveryHashes = codes.map(hashRecovery);
+  await s.save();
+  console.log(`2fa recovery codes regenerated seller=${s.username}`);
+  res.json({ ok: true, recoveryCodes: codes });
+}));
+
 router.post('/auth/2fa/disable', auth, wrap(async (req, res) => {
   const s = req.seller;
   if (!s.totpEnabled) return res.json({ ok: true });
@@ -332,6 +368,12 @@ router.get('/me', auth, wrap(async (req, res) => {
       cap: aiCap(req.seller),
       month,
     },
+    ads: isPro(req.seller)
+      ? { used: 0, cap: 0, unlimited: true, month }
+      : { used: req.seller.adsMonth === month ? req.seller.adsCount : 0, cap: FREE_ADS_MONTHLY, month },
+    exports: isPro(req.seller)
+      ? { used: 0, cap: 0, unlimited: true, month }
+      : { used: req.seller.exportMonth === month ? req.seller.exportCount : 0, cap: FREE_EXPORT_MONTHLY, month },
     stats: {
       orders: total,
       counts,
@@ -707,10 +749,17 @@ router.post('/ads', auth, wrap(async (req, res) => {
   const product = String(b.product || '').trim().slice(0, 120);
   if (product.length < 2) return res.status(400).json({ error: 'اكتب اسم المنتج الأول' });
   if (adLimited(req.seller._id)) return res.status(429).json({ error: 'كتبت نصوص كتير في وقت قصير، جرّب بعد شوية' });
+  const ads = await takeAdCredit(req.seller);
+  if (!ads.ok) {
+    return res.status(429).json({
+      error: `خلصت ${ads.cap} نصوص إعلانية للشهر ده على الخطة المجانية. بتتجدد أول الشهر الجاي، أو رقّي لبرو وتكتب من غير حد.`,
+      ads,
+    });
+  }
   const credit = await takeAiCredit(req.seller);
   if (!credit.ok) {
     return res.status(429).json({
-      error: `خلصت حصتك الشهرية من كتابة نصوص الإعلانات (${credit.cap} طلب). الحصة بتتجدد أول الشهر الجاي.`,
+      error: `خلصت حصتك الشهرية من المساعد الذكي (${credit.cap} طلب). الحصة بتتجدد أول الشهر الجاي.`,
       ai: credit,
     });
   }
@@ -787,7 +836,337 @@ router.post('/admin/sellers/:id/plan', auth, adminOnly, wrap(async (req, res) =>
   res.json({ ok: true, seller: publicSeller(seller) });
 }));
 
+/* ---------------- seller statistics + CSV export ---------------- */
+
+const SOLD_STATUSES = ['confirmed', 'shipped', 'delivered'];
+
+router.get('/stats', auth, wrap(async (req, res) => {
+  const sellerId = req.seller._id;
+  const [orders, products] = await Promise.all([
+    Order.find({ sellerId }).lean(),
+    Product.find({ sellerId }).lean(),
+  ]);
+  const sold = orders.filter((o) => SOLD_STATUSES.includes(o.status));
+  const revenue = sold.reduce((sum, o) => sum + (Number(o.total) || 0), 0);
+  const units = sold.reduce((sum, o) => sum + (o.items || []).reduce((n, it) => n + (Number(it.qty) || 0), 0), 0);
+  const avgOrder = sold.length ? Math.round(revenue / sold.length) : 0;
+
+  const byProduct = new Map();
+  const pairs = new Map();
+  for (const o of sold) {
+    const items = (o.items || []).filter((it) => it && (it.title || it.productId));
+    for (const it of items) {
+      const key = String(it.productId || it.title);
+      const cur = byProduct.get(key) || { title: it.title || '', qty: 0, revenue: 0 };
+      cur.qty += Number(it.qty) || 0;
+      cur.revenue += (Number(it.price) || 0) * (Number(it.qty) || 0);
+      byProduct.set(key, cur);
+    }
+    for (let i = 0; i < items.length; i += 1) {
+      for (let j = i + 1; j < items.length; j += 1) {
+        const a = items[i].title || '';
+        const b = items[j].title || '';
+        if (!a || !b) continue;
+        const key = [a, b].sort().join(' || ');
+        const cur = pairs.get(key) || { a, b, orders: 0 };
+        cur.orders += 1;
+        pairs.set(key, cur);
+      }
+    }
+  }
+
+  const top = [...byProduct.values()].sort((x, y) => y.revenue - x.revenue).slice(0, 5);
+  const byQty = [...byProduct.values()].sort((x, y) => y.qty - x.qty).slice(0, 5);
+  const bundles = [...pairs.values()].filter((p) => p.orders >= 2).sort((x, y) => y.orders - x.orders).slice(0, 3);
+
+  const months = new Map();
+  for (const o of sold) {
+    const key = new Date(o.createdAt).toISOString().slice(0, 7);
+    const cur = months.get(key) || { month: key, orders: 0, revenue: 0 };
+    cur.orders += 1;
+    cur.revenue += Number(o.total) || 0;
+    months.set(key, cur);
+  }
+  const byMonth = [...months.values()].sort((a, b) => (a.month < b.month ? 1 : -1)).slice(0, 6);
+
+  const suggestions = [];
+  if (sold.length === 0) {
+    suggestions.push({
+      tone: 'info',
+      text: 'لسه مفيش أوردرات مؤكدة، فمش هقدر أقولك إيه اللي بيتبيع. أول ما يوصلك ٣ أوردرات مؤكدة هتلاقي هنا اقتراحات مبنية على أرقامك الحقيقية.',
+    });
+  } else if (sold.length < 3) {
+    suggestions.push({
+      tone: 'info',
+      text: `عندك ${sold.length} أوردر مؤكد بس — البيانات قليلة، فالاقتراحات دي مبنية على شوية أوردرات مش كفاية للحكم.`,
+    });
+  }
+  if (byQty.length) {
+    const b = byQty[0];
+    suggestions.push({ tone: 'push', text: `«${b.title}» هو الأكثر مبيعًا (${b.qty} قطعة). اعمله بوست في «إعلاني» وركّز عليه في الستوري.` });
+  }
+  const lowStock = products
+    .filter((p) => p.active && Number(p.stock) <= 2)
+    .map((p) => ({ p, sold: byProduct.get(String(p._id))?.qty || 0 }))
+    .filter((x) => x.sold > 0)
+    .sort((a, b) => b.sold - a.sold);
+  if (lowStock.length) {
+    suggestions.push({ tone: 'stock', text: `«${lowStock[0].p.title}» فاضل منه ${lowStock[0].p.stock} بس واتبيع ${lowStock[0].sold} مرة — اطلب كمية جديدة قبل ما يخلص.` });
+  }
+  if (bundles.length) {
+    const b = bundles[0];
+    suggestions.push({ tone: 'bundle', text: `«${b.a}» و«${b.b}» اتباعوا مع بعض في ${b.orders} أوردر — اعمل عرض باكدج بسعر أقل شوية وده هيطلع متوسط الأوردر.` });
+  }
+  const dead = products.filter((p) => p.active && Number(p.stock) > 0 && !byProduct.has(String(p._id)));
+  if (dead.length && sold.length >= 3) {
+    suggestions.push({ tone: 'dead', text: `«${dead[0].title}» عنده ${dead[0].stock} في المخزن ومتباعش خالص — جرّب عليه خصم ١٠٪ أو اربطه مع «${byQty[0]?.title || 'الأكثر مبيعًا'}».` });
+  }
+  if (sold.length >= 3) {
+    suggestions.push({ tone: 'aov', text: `متوسط الأوردر عندك ${avgOrder} ج.م. لو رفعت الشحن المجاني لحد ${Math.round((avgOrder * 1.25) / 10) * 10} ج.م، الناس هتزوّد قطعة كمان في الأوردر.` });
+  }
+
+  const full = {
+    plan: isPro(req.seller) ? 'pro' : 'free',
+    totals: {
+      orders: orders.length,
+      soldOrders: sold.length,
+      cancelled: orders.filter((o) => o.status === 'cancelled').length,
+      revenue,
+      units,
+      avgOrder,
+      pending: orders.filter((o) => o.status === 'new').length,
+    },
+    top,
+    byQty,
+    bundles,
+    byMonth,
+    suggestions,
+    generatedAt: new Date().toISOString(),
+  };
+  // Free plan sees only two things: total sales and the single best-selling product.
+  // The rest is computed server-side and simply not sent, so it cannot be read from the page.
+  if (!isPro(req.seller)) {
+    return res.json({
+      plan: 'free',
+      locked: true,
+      totals: { revenue, soldOrders: sold.length },
+      best: byQty[0] ? { title: byQty[0].title, qty: byQty[0].qty } : null,
+      proAdds: [
+        'عدد الأوردرات ومتوسط الأوردر والملغي',
+        'كل المنتجات اللي اتباعت وإيراد كل واحد',
+        'آخر ٦ شهور',
+        'اقتراحات مبنية على أرقامك: إيه تدفعه، إيه تعيد طلبه، وإيه الباكدج',
+      ],
+      generatedAt: new Date().toISOString(),
+    });
+  }
+  return res.json(full);
+}));
+
+function csvCell(value) {
+  const s = String(value === undefined || value === null ? '' : value);
+  return /[",\n\r]/.test(s) ? `"${s.replace(/"/g, '""')}"` : s;
+}
+
+function sendCsv(res, filename, rows) {
+  const body = '\ufeff' + rows.map((r) => r.map(csvCell).join(',')).join('\r\n');
+  res.setHeader('Content-Type', 'text/csv; charset=utf-8');
+  res.setHeader('Content-Disposition', `attachment; filename="${filename}"`);
+  res.send(body);
+}
+
+const STATUS_AR = { new: 'جديد', confirmed: 'مؤكد', shipped: 'اتشحن', delivered: 'اتسلم', cancelled: 'ملغي', returned: 'مرتجع' };
+
+/* ---- free-plan export allowance ---- */
+
+async function takeExportCredit(seller) {
+  if (isPro(seller)) return { ok: true, used: 0, cap: Infinity, month: aiMonthKey(), unlimited: true };
+  const month = aiMonthKey();
+  const cap = FREE_EXPORT_MONTHLY;
+  let doc = await Seller.findOneAndUpdate(
+    { _id: seller._id, exportMonth: month, exportCount: { $lt: cap } },
+    { $inc: { exportCount: 1 } },
+    { new: true }
+  );
+  if (!doc) {
+    doc = await Seller.findOneAndUpdate(
+      { _id: seller._id, exportMonth: { $ne: month } },
+      { $set: { exportMonth: month, exportCount: 1 } },
+      { new: true }
+    );
+  }
+  if (!doc) {
+    const cur = await Seller.findById(seller._id).lean();
+    return { ok: false, used: cur?.exportCount ?? cap, cap, month };
+  }
+  return { ok: true, used: doc.exportCount, cap, month };
+}
+
+function exportRefusal(res, credit) {
+  return res.status(429).json({
+    error: `الخطة المجانية فيها ${credit.cap} تصدير في الشهر. استخدمت ${credit.used}. بتتجدد أول الشهر الجاي، أو رقّي لبرو وتصدّر من غير حد.`,
+    exports: credit,
+  });
+}
+
+const DOKKANI_LOGO_SVG = `<svg xmlns="http://www.w3.org/2000/svg" width="64" height="64" viewBox="0 0 64 64"><rect width="64" height="64" rx="16" fill="#111827"/><path d="M18 26h28l-2.4 22.4a2 2 0 0 1-2 1.8H22.4a2 2 0 0 1-2-1.8L18 26Z" fill="none" stroke="#fff" stroke-width="3.2" stroke-linejoin="round"/><path d="M25 26v-3.5a7 7 0 0 1 14 0V26" fill="none" stroke="#fff" stroke-width="3.2" stroke-linecap="round"/></svg>`;
+
+function invoiceHtml({ storeName, username, rows, totals }) {
+  const logo = `data:image/svg+xml;base64,${Buffer.from(DOKKANI_LOGO_SVG).toString('base64')}`;
+  const esc = (v) => String(v === undefined || v === null ? '' : v)
+    .replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
+  const head = ['رقم الأوردر', 'التاريخ', 'الحالة', 'العميل', 'الموبايل', 'المحافظة', 'العنوان', 'المنتجات', 'الكمية', 'الشحن', 'الإجمالي', 'الدفع'];
+  const body = rows.map((r) => `<tr>${r.map((c) => `<td>${esc(c)}</td>`).join('')}</tr>`).join('\n');
+  const today = new Date().toLocaleDateString('ar-EG', { timeZone: 'Africa/Cairo' });
+  return `<!DOCTYPE html>
+<html dir="rtl" lang="ar"><head><meta charset="utf-8"><title>أوردرات ${esc(storeName)} — دكاني</title>
+<style>
+  body{font-family:"Segoe UI",Tahoma,Arial,sans-serif;color:#111827;margin:0;padding:28px;background:#fff}
+  .head{display:flex;align-items:center;gap:14px;border-bottom:3px solid #111827;padding-bottom:14px;margin-bottom:18px}
+  .head img{width:56px;height:56px}
+  .brand{font-size:26px;font-weight:800}
+  .brand span{display:block;font-size:12px;font-weight:400;color:#6b7280;margin-top:2px}
+  .meta{margin-inline-start:auto;text-align:left;font-size:12px;color:#374151;line-height:1.8}
+  h1{font-size:18px;margin:0 0 4px}
+  .sub{color:#6b7280;font-size:12px;margin-bottom:16px}
+  .boxes{display:flex;gap:12px;margin-bottom:18px}
+  .box{border:1px solid #e5e7eb;border-radius:10px;padding:10px 14px;min-width:150px}
+  .box b{display:block;font-size:19px;margin-top:4px}
+  .box span{font-size:11px;color:#6b7280}
+  table{border-collapse:collapse;width:100%;font-size:12px}
+  th{background:#111827;color:#fff;padding:8px;text-align:right;font-weight:600}
+  td{border-bottom:1px solid #e5e7eb;padding:7px 8px}
+  tr:nth-child(even) td{background:#fafafa}
+  .foot{margin-top:18px;font-size:11px;color:#9ca3af;border-top:1px solid #e5e7eb;padding-top:10px}
+</style></head>
+<body>
+  <div class="head">
+    <img src="${logo}" alt="دكاني">
+    <div class="brand">دكاني<span>متجرك أونلاين — تقرير أوردرات</span></div>
+    <div class="meta">
+      <div><b>${esc(storeName)}</b></div>
+      <div dir="ltr">dokkani-ebg5.onrender.com/s/${esc(username)}</div>
+      <div>تاريخ التقرير: ${esc(today)}</div>
+    </div>
+  </div>
+  <h1>تقرير الأوردرات</h1>
+  <div class="sub">${rows.length} أوردر — مرتبة من الأحدث للأقدم</div>
+  <div class="boxes">
+    <div class="box"><span>عدد الأوردرات</span><b>${totals.orders}</b></div>
+    <div class="box"><span>إجمالي المبيعات</span><b>${totals.revenue} ج.م</b></div>
+    <div class="box"><span>متوسط الأوردر</span><b>${totals.avgOrder} ج.م</b></div>
+  </div>
+  <table>
+    <thead><tr>${head.map((h) => `<th>${esc(h)}</th>`).join('')}</tr></thead>
+    <tbody>
+${body}
+    </tbody>
+  </table>
+  <div class="foot">اتعمل بواسطة دكاني — dokkani-ebg5.onrender.com · ${esc(today)}</div>
+</body></html>`;
+}
+
+router.get('/export/orders.xls', auth, wrap(async (req, res) => {
+  const credit = await takeExportCredit(req.seller);
+  if (!credit.ok) return exportRefusal(res, credit);
+  const orders = await Order.find({ sellerId: req.seller._id }).sort({ createdAt: -1 }).lean();
+  const sold = orders.filter((o) => SOLD_STATUSES.includes(o.status));
+  const revenue = sold.reduce((s, o) => s + (Number(o.total) || 0), 0);
+  const rows = orders.map((o) => {
+    const items = (o.items || []).map((it) => `${it.title}${it.variant ? ' (' + it.variant + ')' : ''} ×${it.qty}`).join(' + ');
+    const qty = (o.items || []).reduce((n, it) => n + (Number(it.qty) || 0), 0);
+    return [
+      o.orderNumber,
+      new Date(o.createdAt).toLocaleString('ar-EG', { timeZone: 'Africa/Cairo' }),
+      STATUS_AR[o.status] || o.status,
+      o.customerName,
+      o.customerPhone,
+      o.governorate,
+      o.customerAddress,
+      items,
+      qty,
+      o.shipping,
+      o.total,
+      o.paymentMethod,
+    ];
+  });
+  const html = invoiceHtml({
+    storeName: req.seller.storeName,
+    username: req.seller.username,
+    rows,
+    totals: { orders: orders.length, revenue, avgOrder: sold.length ? Math.round(revenue / sold.length) : 0 },
+  });
+  const stamp = new Date().toISOString().slice(0, 10);
+  res.setHeader('Content-Type', 'application/vnd.ms-excel; charset=utf-8');
+  res.setHeader('Content-Disposition', `attachment; filename="dokkani-orders-${stamp}.xls"`);
+  res.send('\ufeff' + html);
+}));
+
+router.get('/export/orders.csv', auth, wrap(async (req, res) => {
+  const credit = await takeExportCredit(req.seller);
+  if (!credit.ok) return exportRefusal(res, credit);
+  const orders = await Order.find({ sellerId: req.seller._id }).sort({ createdAt: -1 }).lean();
+  const rows = [[
+    'رقم الأوردر', 'التاريخ', 'الحالة', 'العميل', 'الموبايل', 'المحافظة', 'العنوان', 'المنتجات', 'الكمية', 'الشحن', 'الإجمالي', 'طريقة الدفع', 'ملاحظات',
+  ]];
+  for (const o of orders) {
+    const items = (o.items || []).map((it) => `${it.title}${it.variant ? ' (' + it.variant + ')' : ''} ×${it.qty}`).join(' + ');
+    const qty = (o.items || []).reduce((n, it) => n + (Number(it.qty) || 0), 0);
+    rows.push([
+      o.orderNumber,
+      new Date(o.createdAt).toLocaleString('ar-EG', { timeZone: 'Africa/Cairo' }),
+      STATUS_AR[o.status] || o.status,
+      o.customerName,
+      o.customerPhone,
+      o.governorate,
+      o.customerAddress,
+      items,
+      qty,
+      o.shipping,
+      o.total,
+      o.paymentMethod,
+      o.note,
+    ]);
+  }
+  const stamp = new Date().toISOString().slice(0, 10);
+  sendCsv(res, `dokkani-orders-${stamp}.csv`, rows);
+}));
+
+router.get('/export/customers.csv', auth, wrap(async (req, res) => {
+  const credit = await takeExportCredit(req.seller);
+  if (!credit.ok) return exportRefusal(res, credit);
+  const orders = await Order.find({ sellerId: req.seller._id }).sort({ createdAt: 1 }).lean();
+  const map = new Map();
+  for (const o of orders) {
+    const key = String(o.customerPhone || o.customerName || '');
+    const cur = map.get(key) || {
+      name: o.customerName,
+      phone: o.customerPhone,
+      governorate: o.governorate,
+      address: o.customerAddress,
+      orders: 0,
+      spent: 0,
+      first: o.createdAt,
+      last: o.createdAt,
+    };
+    cur.orders += 1;
+    if (SOLD_STATUSES.includes(o.status)) cur.spent += Number(o.total) || 0;
+    cur.last = o.createdAt;
+    if (o.customerName) cur.name = o.customerName;
+    if (o.customerAddress) cur.address = o.customerAddress;
+    map.set(key, cur);
+  }
+  const rows = [['العميل', 'الموبايل', 'المحافظة', 'العنوان', 'عدد الأوردرات', 'إجمالي المشتريات', 'أول أوردر', 'آخر أوردر']];
+  const fmt = (d) => new Date(d).toLocaleDateString('ar-EG', { timeZone: 'Africa/Cairo' });
+  for (const c of [...map.values()].sort((a, b) => b.spent - a.spent)) {
+    rows.push([c.name, c.phone, c.governorate, c.address, c.orders, c.spent, fmt(c.first), fmt(c.last)]);
+  }
+  const stamp = new Date().toISOString().slice(0, 10);
+  sendCsv(res, `dokkani-customers-${stamp}.csv`, rows);
+}));
+
 /* ---------------- scheduled backup trigger ---------------- */
+
 
 function backupKeyOk(value) {
   const expected = process.env.BACKUP_KEY || '';

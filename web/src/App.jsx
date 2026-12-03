@@ -10,6 +10,7 @@ import Settings from './pages/Settings.jsx';
 import Upgrade from './pages/Upgrade.jsx';
 import Admin from './pages/Admin.jsx';
 import Ads from './pages/Ads.jsx';
+import Stats from './pages/Stats.jsx';
 import ChatWidget from './components/ChatWidget.jsx';
 import { Toaster } from './components/ui.jsx';
 import { getToken } from './api.js';
@@ -44,6 +45,7 @@ export default function App() {
           <Route path="orders" element={<Orders />} />
           <Route path="products" element={<Products />} />
           <Route path="ads" element={<Ads />} />
+          <Route path="stats" element={<Stats />} />
           <Route path="settings" element={<Settings />} />
           <Route path="admin" element={<Admin />} />
         </Route>

@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react';
-import { api, money, PAYMENT_LABEL, STATUS } from '../api.js';
+import { api, money, PAYMENT_LABEL, STATUS, downloadCsv } from '../api.js';
 import { Badge, Empty, toast } from '../components/ui.jsx';
 
 const FILTERS = [
@@ -38,7 +38,12 @@ export default function Orders() {
           <h1>الأوردرات</h1>
           <div className="sub">{orders.length} أوردر</div>
         </div>
-        <input className="input" style={{ maxWidth: 240 }} placeholder="دوّر باسم أو رقم..." value={q} onChange={(e) => setQ(e.target.value)} />
+        <div style={{ display: 'flex', gap: 8 }}>
+          <input className="input" style={{ maxWidth: 240 }} placeholder="دوّر باسم أو رقم..." value={q} onChange={(e) => setQ(e.target.value)} />
+          <button className="btn ghost sm" type="button" onClick={() => downloadCsv('/export/orders.xls', 'dokkani-orders.xls').catch((e) => toast(e.message))}>
+            تصدير الأوردرات
+          </button>
+        </div>
       </div>
 
       <div className="filters">

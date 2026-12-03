@@ -52,6 +52,18 @@ export default function Settings() {
     } catch (e2) { setErr(e2.message); }
   }
 
+  async function newRecovery(e) {
+    e.preventDefault();
+    setErr('');
+    try {
+      const d = await api('/auth/2fa/recovery/new', { method: 'POST', body: { code: otp } });
+      setRecovery(d.recoveryCodes || []);
+      setTfa({ enabled: true, recoveryLeft: (d.recoveryCodes || []).length });
+      setOtp('');
+      toast('أكواد استرجاع جديدة — احفظها دلوقتي');
+    } catch (e2) { setErr(e2.message); }
+  }
+
   async function disableTfa(e) {
     e.preventDefault();
     setErr('');
@@ -200,7 +212,10 @@ export default function Settings() {
                 <Field label="كود من التطبيق لإقفالها">
                   <input className="input" value={otp} onChange={(e) => setOtp(e.target.value)} dir="ltr" placeholder="123456" />
                 </Field>
-                <button className="btn ghost block" disabled={!otp}>إقفال المصادقة الثنائية</button>
+                <div className="row" style={{ gap: 8, marginTop: 8 }}>
+                  <button className="btn block" disabled={!otp}>إقفال المصادقة الثنائية</button>
+                  <button type="button" className="btn ghost block" disabled={!otp} onClick={newRecovery}>أكواد استرجاع جديدة</button>
+                </div>
               </form>
             ) : setup ? (
               <form onSubmit={confirmTfa}>

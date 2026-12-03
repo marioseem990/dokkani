@@ -20,6 +20,13 @@ export function payout() {
 
 export const FREE_PRODUCT_LIMIT = 10;
 
+// Free plan: how many «إعلاني» ad texts a seller can write per calendar month.
+// (The hourly anti-spam limit in routes.js is separate and stays as it was.)
+export const FREE_ADS_MONTHLY = 7;
+
+// Free plan: how many data exports (orders/customers) per calendar month.
+export const FREE_EXPORT_MONTHLY = 2;
+
 // The owner's WhatsApp, for the برو upgrade conversation.
 export function ownerWhatsapp() {
   return String(process.env.OWNER_WHATSAPP || '201097816634').replace(/\D/g, '');

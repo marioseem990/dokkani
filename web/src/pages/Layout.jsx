@@ -2,7 +2,7 @@ import { useEffect, useState } from 'react';
 import { NavLink, Outlet, useNavigate } from 'react-router-dom';
 import { api, setToken } from '../api.js';
 import { Logo } from '../brand.jsx';
-import { IconChart, IconReceipt, IconBag, IconSettings, IconKey, IconSparkle } from '../icons.jsx';
+import { IconChart, IconReceipt, IconBag, IconSettings, IconKey, IconSparkle, IconStats } from '../icons.jsx';
 
 export default function Layout() {
   const nav = useNavigate();
@@ -35,6 +35,7 @@ export default function Layout() {
           <NavLink to="/app" end><IconChart /> <span>نظرة عامة</span></NavLink>
           <NavLink to="/app/orders"><IconReceipt /> <span>الأوردرات</span></NavLink>
           <NavLink to="/app/products"><IconBag /> <span>المنتجات</span></NavLink>
+          <NavLink to="/app/stats"><IconStats /> <span>إحصائيات</span></NavLink>
           <NavLink to="/app/ads"><IconSparkle /> <span>إعلاني</span></NavLink>
           <NavLink to="/app/settings"><IconSettings /> <span>الإعدادات</span></NavLink>
           {seller?.isAdmin ? <NavLink to="/app/admin"><IconKey /> <span>الخطط</span></NavLink> : null}

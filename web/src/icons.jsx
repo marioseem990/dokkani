@@ -65,6 +65,13 @@ export const IconExit = (p) => (
   </Svg>
 );
 
+export const IconStats = (p) => (
+  <Svg {...p}>
+    <path d="M4 19V5M4 19h16" />
+    <path d="M8 15l3-4 3 2 4-6" />
+  </Svg>
+);
+
 export const ICONS = {
   chart: IconChart,
   receipt: IconReceipt,
@@ -72,4 +79,5 @@ export const ICONS = {
   settings: IconSettings,
   key: IconKey,
   sparkle: IconSparkle,
+  stats: IconStats,
 };

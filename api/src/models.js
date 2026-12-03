@@ -25,6 +25,10 @@ const sellerSchema = new Schema(
     recoveryHashes: { type: [String], default: [] },
     aiMonth: { type: String, default: '' },
     aiCount: { type: Number, default: 0 },
+    adsMonth: { type: String, default: '' },
+    adsCount: { type: Number, default: 0 },
+    exportMonth: { type: String, default: '' },
+    exportCount: { type: Number, default: 0 },
   },
   { timestamps: true }
 );
