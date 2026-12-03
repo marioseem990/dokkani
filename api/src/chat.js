@@ -48,9 +48,9 @@ export async function askAssistant(messages, ip) {
   try {
     let lastStatus = 0;
     for (const model of models) {
-      const res = await fetch(`${API}/${model}:generateContent?key=${key}`, {
+      const res = await fetch(`${API}/${model}:generateContent`, {
         method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
+        headers: { 'Content-Type': 'application/json', 'x-goog-api-key': key },
         body: JSON.stringify({
           systemInstruction: { parts: [{ text: FACTS }] },
           contents,
@@ -92,7 +92,9 @@ export async function listModels() {
   const key = process.env.GEMINI_API_KEY || process.env.GOOGLE_API_KEY;
   if (!key) return { ok: false, error: 'no_key' };
   try {
-    const res = await fetch(`https://generativelanguage.googleapis.com/v1beta/models?key=${key}&pageSize=200`);
+    const res = await fetch('https://generativelanguage.googleapis.com/v1beta/models?pageSize=200', {
+      headers: { 'x-goog-api-key': key },
+    });
     const data = await res.json().catch(() => ({}));
     return {
       ok: res.ok,
