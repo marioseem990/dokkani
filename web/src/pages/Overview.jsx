@@ -104,7 +104,7 @@ export default function Overview() {
               target="_blank"
               rel="noreferrer"
             >
-              {seller?.plan === 'pro' ? 'كلمنا لتجديد برو' : 'ترقية لبرو — ١٤٩ ج.م/شهر'}
+              {seller?.plan === 'pro' ? 'كلمنا لتجديد برو' : 'اطلب برو على واتساب'}
             </a>
           </div>
           <div className="card tight">

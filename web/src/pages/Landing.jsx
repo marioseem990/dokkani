@@ -148,7 +148,7 @@ export default function Landing() {
             <article className="lp-plan featured">
               <div className="lp-plan-tag">متاح دلوقتي</div>
               <h3>مجاني</h3>
-              <div className="lp-price">0 <span>ج.م / شهر</span></div>
+              <div className="lp-price">مجاني</div>
               <ul className="lp-ticks">
                 {FREE_FEATURES.map((f) => (
                   <li key={f}>{f}</li>

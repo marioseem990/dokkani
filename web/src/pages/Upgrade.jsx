@@ -40,20 +40,13 @@ export default function Upgrade() {
       ) : null}
 
       <div className="card" style={{ marginBottom: 16 }}>
-        <div className="card-title">السعر</div>
-        <div className="plan-tabs">
-          <div className="plan-tab on">
-            <b>{money(config?.plans?.monthly?.price ?? 149)} ج.م</b>
-            <span>كل شهر</span>
-          </div>
-          <div className="plan-tab">
-            <b>{money(config?.plans?.yearly?.price ?? 1490)} ج.م</b>
-            <span>كل سنة</span>
-          </div>
-        </div>
+        <div className="card-title">اللي بتضيفه برو</div>
         <ul className="lp-ticks" style={{ marginTop: 14 }}>
           {(config?.features || []).map((f) => <li key={f}>{f}</li>)}
         </ul>
+        <p className="small muted" style={{ marginTop: 12 }}>
+          دكاني مجاني بالكامل دلوقتي. بنفعّل برو للأصحاب اللي محتاجين الحدود الأعلى، وبنظبط التفاصيل معاك على واتساب.
+        </p>
       </div>
 
       <div className="card">
