@@ -832,6 +832,14 @@ router.post('/admin/sellers/:id/plan', auth, adminOnly, wrap(async (req, res) =>
     seller.plan = 'free';
     seller.proUntil = undefined;
   }
+  if (req.body?.resetUsage) {
+    seller.aiMonth = '';
+    seller.aiCount = 0;
+    seller.adsMonth = '';
+    seller.adsCount = 0;
+    seller.exportMonth = '';
+    seller.exportCount = 0;
+  }
   await seller.save();
   res.json({ ok: true, seller: publicSeller(seller) });
 }));
