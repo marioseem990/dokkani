@@ -1,5 +1,6 @@
 import { useState } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
+import { Logo } from '../brand.jsx';
 import { api, setToken } from '../api.js';
 import { Field } from '../components/ui.jsx';
 
@@ -34,7 +35,7 @@ export default function Auth({ mode }) {
     <div className="auth-wrap">
       <div style={{ width: '100%', maxWidth: 420 }}>
         <Link to="/" className="logo" style={{ justifyContent: 'center', marginBottom: 18 }}>
-          <span className="mark">د</span> دكاني
+          <Logo size={30} />
         </Link>
         <div className="auth-card">
           <div className="tabs">

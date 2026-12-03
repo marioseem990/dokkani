@@ -90,7 +90,11 @@ export default function Overview() {
           <div className="card tight">
             <div className="card-title">واتساب</div>
             <p className="small">
-              {seller?.whatsappMode === 'meta' ? 'متصل بـ Meta Cloud API.' : 'الوضع التجريبي شغال: رسايل الواتساب بتتسجل هنا في اللوحة.'}
+              {seller?.whatsappMode === 'meta'
+                ? 'متصل بـ Meta Cloud API — الرسايل بتتبعت لوحدها.'
+                : seller?.whatsappMode === 'link'
+                  ? 'لينك واتساب: بنجهّز الرسالة، وتفتحها من الأوردر بضغطة.'
+                  : 'الوضع التجريبي شغال: رسايل الواتساب بتتسجل هنا في اللوحة.'}
             </p>
             <Link className="btn ghost block sm" style={{ marginTop: 10 }} to="/app/settings">إعدادات الواتساب</Link>
           </div>
