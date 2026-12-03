@@ -5,6 +5,7 @@ import { Seller, Product, Order, Message } from './models.js';
 import { normalizePhone, readReply, slugifyUsername, RESERVED } from './utils.js';
 import { sendOrderConfirmation, notifySellerNewOrder, logInbound, sendText, findSellerForWebhook } from './whatsapp.js';
 import { limit, clientIp } from './security.js';
+import { sendSignupNotice, sendResetCode, mailConfigured } from './mail.js';
 import crypto from 'node:crypto';
 import { PLANS, PRO_FEATURES, isAdmin, isPro, publicPlan, FREE_PRODUCT_LIMIT, ownerWhatsapp } from './plan.js';
 import { askAssistant, listModels, probeModel, writePost } from './chat.js';
@@ -105,6 +106,66 @@ router.post('/auth/signup', wrap(async (req, res) => {
     phone: normalizePhone(phone || ''),
     bio: bio || '',
   });
+  sendSignupNotice(seller).catch(() => {});
+  res.json({ token: sign(seller), seller: publicSeller(seller) });
+}));
+
+/* ---- forgot password: code by email, then a real reset ---- */
+
+router.post('/auth/forgot', wrap(async (req, res) => {
+  const email = String(req.body?.email || '').toLowerCase().trim();
+  const key = `forgot:${clientIp(req)}:${email}`;
+  if (limit(key, 5, 15 * 60 * 1000)) {
+    return res.status(429).json({ error: 'طلبت كود كتير. استنى ربع ساعة وجرّب تاني.' });
+  }
+  if (!mailConfigured()) {
+    return res.status(503).json({ error: 'استرجاع الباسورد مش مفعّل دلوقتي. كلم صاحب المتجر على واتساب.' });
+  }
+  const seller = await Seller.findOne({ email });
+  if (seller) {
+    const code = String(Math.floor(100000 + Math.random() * 900000));
+    seller.resetCodeHash = await bcrypt.hash(code, 10);
+    seller.resetCodeExpires = new Date(Date.now() + 15 * 60 * 1000);
+    seller.resetAttempts = 0;
+    await seller.save();
+    sendResetCode(seller, code).catch(() => {});
+  }
+  res.json({ ok: true, message: 'لو الإيميل ده مسجّل عندنا، هيوصلك كود خلال دقيقة.' });
+}));
+
+router.post('/auth/reset', wrap(async (req, res) => {
+  const email = String(req.body?.email || '').toLowerCase().trim();
+  const code = String(req.body?.code || '').trim();
+  const password = String(req.body?.password || '');
+  if (password.length < 6) return res.status(400).json({ error: 'الباسورد الجديد 6 حروف على الأقل' });
+  if (!/^\d{6}$/.test(code)) return res.status(400).json({ error: 'الكود 6 أرقام' });
+  const key = `reset:${clientIp(req)}:${email}`;
+  if (limit(key, 10, 15 * 60 * 1000)) return res.status(429).json({ error: 'محاولات كتير، استنى شوية' });
+  const seller = await Seller.findOne({ email });
+  if (!seller || !seller.resetCodeHash || !seller.resetCodeExpires) {
+    return res.status(400).json({ error: 'الكود غلط أو انتهت صلاحيته' });
+  }
+  if (seller.resetCodeExpires.getTime() < Date.now()) {
+    seller.resetCodeHash = '';
+    seller.resetCodeExpires = undefined;
+    await seller.save();
+    return res.status(400).json({ error: 'الكود انتهت صلاحيته، اطلب واحد جديد' });
+  }
+  const ok = await bcrypt.compare(code, seller.resetCodeHash);
+  if (!ok) {
+    seller.resetAttempts = (seller.resetAttempts || 0) + 1;
+    if (seller.resetAttempts >= 5) {
+      seller.resetCodeHash = '';
+      seller.resetCodeExpires = undefined;
+    }
+    await seller.save();
+    return res.status(400).json({ error: 'الكود غلط أو انتهت صلاحيته' });
+  }
+  seller.passwordHash = await bcrypt.hash(password, 10);
+  seller.resetCodeHash = '';
+  seller.resetCodeExpires = undefined;
+  seller.resetAttempts = 0;
+  await seller.save();
   res.json({ token: sign(seller), seller: publicSeller(seller) });
 }));
 

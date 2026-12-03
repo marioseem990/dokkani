@@ -10,6 +10,10 @@ export default function Auth({ mode }) {
   const [busy, setBusy] = useState(false);
   const [err, setErr] = useState('');
   const [form, setForm] = useState({ storeName: '', username: '', email: '', phone: '', password: '' });
+  const [forgot, setForgot] = useState(false);
+  const [reset, setReset] = useState({ code: '', password: '' });
+  const [sent, setSent] = useState('');
+  const [done, setDone] = useState('');
   const set = (k) => (e) => setForm({ ...form, [k]: e.target.value });
 
   async function submit(e) {
@@ -29,6 +33,35 @@ export default function Auth({ mode }) {
     }
   }
 
+  async function askCode(e) {
+    e.preventDefault();
+    setErr('');
+    setBusy(true);
+    try {
+      const d = await api('/auth/forgot', { method: 'POST', body: { email: form.email } });
+      setSent(d.message || 'بعتنا الكود على إيميلك.');
+    } catch (e2) {
+      setErr(e2.message);
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  async function doReset(e) {
+    e.preventDefault();
+    setErr('');
+    setBusy(true);
+    try {
+      const d = await api('/auth/reset', { method: 'POST', body: { email: form.email, code: reset.code, password: reset.password } });
+      setToken(d.token);
+      nav('/app', { replace: true });
+    } catch (e2) {
+      setErr(e2.message);
+    } finally {
+      setBusy(false);
+    }
+  }
+
   const preview = form.username ? `/${form.username.toLowerCase().replace(/[^a-z0-9_]/g, '')}` : '';
 
   return (
@@ -38,6 +71,36 @@ export default function Auth({ mode }) {
           <Logo size={50} />
         </Link>
         <div className="auth-card">
+          {forgot ? (
+            <>
+              <h1>استرجاع الباسورد</h1>
+              <p className="sub">هنبعتلك كود على إيميلك، وبعدها تحط باسورد جديد.</p>
+              {err ? <div className="err">{err}</div> : null}
+              {sent ? <div className="ok-note">{sent}</div> : null}
+              <form onSubmit={sent ? doReset : askCode}>
+                <Field label="الإيميل">
+                  <input className="input" type="email" value={form.email} onChange={set('email')} placeholder="you@example.com" dir="ltr" required />
+                </Field>
+                {sent ? (
+                  <>
+                    <Field label="الكود (٦ أرقام)">
+                      <input className="input" value={reset.code} onChange={(e) => setReset({ ...reset, code: e.target.value })} placeholder="123456" dir="ltr" inputMode="numeric" maxLength={6} required />
+                    </Field>
+                    <Field label="الباسورد الجديد">
+                      <input className="input" type="password" value={reset.password} onChange={(e) => setReset({ ...reset, password: e.target.value })} placeholder="6 حروف على الأقل" minLength={6} required />
+                    </Field>
+                  </>
+                ) : null}
+                <button className="btn block" disabled={busy} type="submit">
+                  {busy ? 'لحظة...' : sent ? 'غيّر الباسورد وادخل' : 'ابعت الكود'}
+                </button>
+              </form>
+              <p className="small muted center" style={{ marginTop: 14 }}>
+                <button type="button" className="linkbtn" onClick={() => { setForgot(false); setSent(''); setErr(''); }}>رجوع للدخول</button>
+              </p>
+            </>
+          ) : (
+          <>
           <div className="tabs">
             <button className={tab === 'login' ? 'active' : ''} onClick={() => { setTab('login'); setErr(''); }}>دخول</button>
             <button className={tab === 'signup' ? 'active' : ''} onClick={() => { setTab('signup'); setErr(''); }}>حساب جديد</button>
@@ -76,9 +139,16 @@ export default function Auth({ mode }) {
 
           {tab === 'login' ? (
             <p className="small muted center" style={{ marginTop: 14 }}>
+              <button type="button" className="linkbtn" onClick={() => { setForgot(true); setErr(''); setSent(''); }}>نسيت الباسورد؟</button>
+            </p>
+          ) : null}
+          {tab === 'login' ? (
+            <p className="small muted center" style={{ marginTop: 8 }}>
               بتجرّب المنتج؟ استخدم حساب الديمو: <b dir="ltr">demo@dokkani.app / demo1234</b>
             </p>
           ) : null}
+          </>
+          )}
         </div>
       </div>
     </div>

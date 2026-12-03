@@ -558,3 +558,5 @@ tbody tr:last-child td { border-bottom: 0; }
 .chips { display: flex; flex-wrap: wrap; gap: 8px; }
 .chipbtn { border: 1px solid var(--line); background: #fff; color: #241a3f; font: inherit; font-size: 13px; font-weight: 700; padding: 8px 12px; border-radius: 10px; cursor: pointer; }
 .chipbtn.on { background: var(--brand-soft); border-color: var(--brand); color: var(--brand-dark); }
+.linkbtn { background: none; border: 0; color: var(--brand-dark); font: inherit; font-weight: 700; cursor: pointer; padding: 0; text-decoration: underline; }
+.ok-note { background: #eefaf1; border: 1px solid #bfe8cd; color: #1f7a3a; border-radius: 10px; padding: 10px 12px; font-size: 13px; font-weight: 700; margin-bottom: 12px; }
