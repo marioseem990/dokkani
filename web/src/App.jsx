@@ -9,6 +9,7 @@ import Products from './pages/Products.jsx';
 import Settings from './pages/Settings.jsx';
 import Upgrade from './pages/Upgrade.jsx';
 import Console from './pages/Console.jsx';
+import ConsoleSetup from './pages/ConsoleSetup.jsx';
 import Ads from './pages/Ads.jsx';
 import Stats from './pages/Stats.jsx';
 import ChatWidget from './components/ChatWidget.jsx';
@@ -49,6 +50,7 @@ export default function App() {
           <Route path="settings" element={<Settings />} />
         </Route>
         <Route path="/console" element={<Console />} />
+        <Route path="/console/setup" element={<ConsoleSetup />} />
         <Route path="/upgrade" element={<Upgrade />} />
         <Route path="/s/:username" element={<StoreRoute />} />
         <Route path="/:username" element={<StoreRoute />} />
