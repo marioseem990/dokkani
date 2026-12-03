@@ -20,6 +20,15 @@ export function payout() {
 
 export const FREE_PRODUCT_LIMIT = 10;
 
+// The owner's WhatsApp, for the برو upgrade conversation.
+export function ownerWhatsapp() {
+  return String(process.env.OWNER_WHATSAPP || '201097816634').replace(/\D/g, '');
+}
+
+export function waMe(text) {
+  return `https://wa.me/${ownerWhatsapp()}?text=${encodeURIComponent(text)}`;
+}
+
 // Admin access: the account(s) that may review upgrade requests.
 export function isAdmin(seller) {
   const list = (process.env.ADMIN_EMAILS || 'demo@dokkani.app')

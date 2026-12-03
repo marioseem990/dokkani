@@ -97,9 +97,15 @@ export default function Overview() {
                 ? `برو شغال لحد ${new Date(seller.proUntil).toLocaleDateString('ar-EG')}. منتجات غير محدودة ومن غير علامة دكاني.`
                 : 'الخطة المجانية: لحد ١٠ منتجات، وعلامة «مدعوم بدكاني» في آخر صفحة متجرك.'}
             </p>
-            <Link className="btn block sm" style={{ marginTop: 10 }} to="/upgrade">
-              {seller?.plan === 'pro' ? 'تفاصيل برو' : 'ترقية لبرو — ١٤٩ ج.م/شهر'}
-            </Link>
+            <a
+              className="btn block sm"
+              style={{ marginTop: 10 }}
+              href={`https://wa.me/201097816634?text=${encodeURIComponent(`عايز أفعل دكاني برو\nالمتجر: ${seller?.storeName || ''}\nاللينك: ${link}`)}`}
+              target="_blank"
+              rel="noreferrer"
+            >
+              {seller?.plan === 'pro' ? 'كلمنا لتجديد برو' : 'ترقية لبرو — ١٤٩ ج.م/شهر'}
+            </a>
           </div>
           <div className="card tight">
             <div className="card-title">واتساب</div>

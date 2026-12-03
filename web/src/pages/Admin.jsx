@@ -6,12 +6,13 @@ export default function Admin() {
   const [rows, setRows] = useState(null);
   const [err, setErr] = useState('');
   const [busy, setBusy] = useState('');
-  const [status, setStatus] = useState('pending');
+  const [days, setDays] = useState(30);
+  const [q, setQ] = useState('');
 
   async function load() {
     try {
-      const d = await api(`/admin/upgrades?status=${status}`);
-      setRows(d.requests || []);
+      const d = await api('/admin/sellers');
+      setRows(d.sellers || []);
     } catch (e) {
       setErr(e.message);
       setRows([]);
@@ -20,13 +21,14 @@ export default function Admin() {
 
   useEffect(() => {
     load();
-  }, [status]);
+  }, []);
 
-  async function approve(id) {
+  async function setPlan(id, plan) {
     setBusy(id);
+    setErr('');
     try {
-      await api(`/admin/upgrades/${id}/approve`, { method: 'POST' });
-      toast('تم تفعيل برو');
+      await api(`/admin/sellers/${id}/plan`, { method: 'POST', body: { plan, days } });
+      toast(plan === 'pro' ? 'تم تفعيل برو' : 'رجع للخطة المجانية');
       await load();
     } catch (e) {
       setErr(e.message);
@@ -35,52 +37,83 @@ export default function Admin() {
     }
   }
 
+  const shown = (rows || []).filter((r) => {
+    const term = q.trim().toLowerCase();
+    if (!term) return true;
+    return `${r.storeName} ${r.username} ${r.email}`.toLowerCase().includes(term);
+  });
+
   return (
     <>
       <div className="topbar">
         <div>
-          <h1>طلبات الترقية</h1>
-          <div className="sub">مراجعة تحويلات برو. التفعيل يدوي بالكامل.</div>
+          <h1>الخطط</h1>
+          <div className="sub">تفعيل برو يدوي لكل بائع. القسم ده لحسابك بس.</div>
         </div>
-        <div className="chips">
-          {['pending', 'approved'].map((s) => (
-            <button key={s} className={`chip ${status === s ? 'active' : ''}`} onClick={() => setStatus(s)}>
-              {s === 'pending' ? 'مستنية المراجعة' : 'متفعّلة'}
-            </button>
-          ))}
+        <div className="row" style={{ gap: 8 }}>
+          <select className="select" value={days} onChange={(e) => setDays(Number(e.target.value))} style={{ width: 130 }}>
+            <option value={30}>٣٠ يوم</option>
+            <option value={365}>سنة</option>
+          </select>
+          <input className="input" placeholder="دوّر على متجر أو إيميل" value={q} onChange={(e) => setQ(e.target.value)} style={{ width: 220 }} />
         </div>
       </div>
 
       {err ? <div className="err">{err}</div> : null}
       {rows === null ? <div className="muted small">بيحمّل…</div> : null}
-      {rows && rows.length === 0 ? <div className="card muted small">مفيش طلبات هنا.</div> : null}
 
-      <div className="admin-list">
-        {(rows || []).map((r) => (
-          <article className="card admin-card" key={r.id}>
-            <div className="admin-img">
-              {r.imageUrl ? <img src={r.imageUrl} alt="صورة التحويل" /> : <span className="muted small">مفيش صورة</span>}
-            </div>
-            <div className="admin-body">
-              <div className="admin-row">
-                <b>{r.seller?.storeName || 'متجر'}</b>
-                <span className="badge gray">/{r.seller?.username}</span>
-              </div>
-              <div className="small muted" dir="ltr" style={{ textAlign: 'right' }}>{r.seller?.email}</div>
-              <div className="admin-meta">
-                <span>{r.plan === 'yearly' ? 'سنوي' : 'شهري'} · {money(r.price)} ج.م</span>
-                <span>{new Date(r.createdAt).toLocaleDateString('ar-EG')}</span>
-              </div>
-              {r.note ? <div className="small">ملاحظة: {r.note}</div> : null}
-              {r.status === 'pending' ? (
-                <button className="btn sm" disabled={busy === r.id} onClick={() => approve(r.id)}>فعّل برو</button>
-              ) : (
-                <span className="badge ok">متفعّل</span>
-              )}
-            </div>
-          </article>
-        ))}
+      <div className="table-wrap">
+        <table>
+          <thead>
+            <tr>
+              <th>المتجر</th>
+              <th>الإيميل</th>
+              <th>الخطة</th>
+              <th>تنتهي في</th>
+              <th>إجراء</th>
+            </tr>
+          </thead>
+          <tbody>
+            {shown.map((r) => (
+              <tr key={r.id}>
+                <td>
+                  <div className="cell-strong">{r.storeName}</div>
+                  <div className="cell-sub" dir="ltr" style={{ textAlign: 'right' }}>/s/{r.username}</div>
+                </td>
+                <td className="cell-sub" dir="ltr" style={{ textAlign: 'right' }}>{r.email}</td>
+                <td>
+                  {r.plan === 'pro' ? <span className="badge ok">برو</span> : <span className="badge gray">مجاني</span>}
+                </td>
+                <td className="cell-sub nowrap">
+                  {r.proUntil ? new Date(r.proUntil).toLocaleDateString('ar-EG') : '—'}
+                </td>
+                <td>
+                  <div className="row" style={{ gap: 6 }}>
+                    {r.plan === 'pro' ? (
+                      <button className="btn ghost sm" disabled={busy === r.id} onClick={() => setPlan(r.id, 'free')}>
+                        إيقاف برو
+                      </button>
+                    ) : (
+                      <button className="btn sm" disabled={busy === r.id} onClick={() => setPlan(r.id, 'pro')}>
+                        فعّل برو {days === 365 ? 'سنة' : '٣٠ يوم'}
+                      </button>
+                    )}
+                    {r.plan === 'pro' ? (
+                      <button className="btn ghost sm" disabled={busy === r.id} onClick={() => setPlan(r.id, 'pro')}>
+                        + {days === 365 ? 'سنة' : '٣٠ يوم'}
+                      </button>
+                    ) : null}
+                  </div>
+                </td>
+              </tr>
+            ))}
+          </tbody>
+        </table>
       </div>
+
+      <p className="small muted" style={{ marginTop: 12 }}>
+        الأسعار للعرض: شهري {money(149)} ج.م، سنوي {money(1490)} ج.م. التفعيل هنا هو اللي بيغيّر حساب البائع فعلاً.
+      </p>
     </>
   );
 }

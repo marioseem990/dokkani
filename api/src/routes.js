@@ -1,10 +1,10 @@
 import express from 'express';
 import bcrypt from 'bcryptjs';
 import jwt from 'jsonwebtoken';
-import { Seller, Product, Order, Message, UpgradeRequest } from './models.js';
+import { Seller, Product, Order, Message } from './models.js';
 import { normalizePhone, readReply, slugifyUsername, RESERVED } from './utils.js';
 import { sendOrderConfirmation, notifySellerNewOrder, logInbound, sendText, findSellerForWebhook } from './whatsapp.js';
-import { PLANS, PRO_FEATURES, payout, isAdmin, isPro, publicPlan, FREE_PRODUCT_LIMIT } from './plan.js';
+import { PLANS, PRO_FEATURES, isAdmin, isPro, publicPlan, FREE_PRODUCT_LIMIT, ownerWhatsapp } from './plan.js';
 import { askAssistant } from './chat.js';
 
 const router = express.Router();
@@ -31,6 +31,11 @@ export function publicSeller(s) {
     ...publicPlan(s),
     createdAt: s.createdAt,
   };
+}
+
+function adminOnly(req, res, next) {
+  if (!isAdmin(req.seller)) return res.status(403).json({ error: 'الصفحة دي للمالك بس' });
+  next();
 }
 
 function publicProduct(p) {
@@ -459,89 +464,40 @@ router.get('/plan', (req, res) => {
   res.json({
     plans: PLANS,
     features: PRO_FEATURES,
-    payout: payout(),
+    ownerWhatsapp: ownerWhatsapp(),
     freeProductLimit: FREE_PRODUCT_LIMIT,
   });
 });
 
-router.post('/upgrade', auth, wrap(async (req, res) => {
-  const b = req.body || {};
-  const plan = PLANS[b.plan] ? b.plan : 'monthly';
-  const image = typeof b.image === 'string' ? b.image : '';
-  if (!image) return res.status(400).json({ error: 'ارفع صورة التحويل' });
-  if (!/^data:image\/(png|jpe?g|webp|heic|heif);base64,/i.test(image)) {
-    return res.status(415).json({ error: 'الملف لازم يكون صورة' });
-  }
-  if (image.length > 4000000) return res.status(413).json({ error: 'الصورة كبيرة، جرّب صورة أصغر' });
-  if (isPro(req.seller)) return res.status(409).json({ error: 'حسابك برو بالفعل' });
-  const pending = await UpgradeRequest.findOne({ sellerId: req.seller._id, status: 'pending' });
-  if (pending) return res.status(409).json({ error: 'فيه طلب ترقية مستني المراجعة بالفعل' });
-  const request = await UpgradeRequest.create({
-    sellerId: req.seller._id,
-    plan,
-    price: PLANS[plan].price,
-    note: String(b.note || '').slice(0, 200),
-    image,
-  });
-  res.json({ ok: true, id: request._id, message: 'وصلنا طلبك. هنفعّل برو بعد ما نراجع التحويل.' });
-}));
-
-router.get('/upgrade/mine', auth, wrap(async (req, res) => {
-  const requests = await UpgradeRequest.find({ sellerId: req.seller._id }).sort({ createdAt: -1 }).limit(5);
+router.get('/admin/sellers', auth, adminOnly, wrap(async (req, res) => {
+  const sellers = await Seller.find({}).select('storeName username email plan proUntil createdAt').sort({ createdAt: -1 }).limit(200);
   res.json({
-    requests: requests.map((r) => ({ id: r._id, plan: r.plan, price: r.price, status: r.status, createdAt: r.createdAt })),
-    ...publicPlan(req.seller),
-  });
-}));
-
-function adminOnly(req, res, next) {
-  if (!isAdmin(req.seller)) return res.status(403).json({ error: 'الصفحة دي للمالك بس' });
-  next();
-}
-
-router.get('/admin/upgrades', auth, adminOnly, wrap(async (req, res) => {
-  const status = ['pending', 'approved', 'rejected'].includes(req.query.status) ? req.query.status : 'pending';
-  const rows = await UpgradeRequest.find({ status }).sort({ createdAt: 1 }).limit(100);
-  const sellers = await Seller.find({ _id: { $in: rows.map((r) => r.sellerId) } }).select('storeName username email phone plan proUntil');
-  const byId = Object.fromEntries(sellers.map((s) => [String(s._id), s]));
-  res.json({
-    requests: rows.map((r) => ({
-      id: r._id,
-      plan: r.plan,
-      price: r.price,
-      note: r.note,
-      status: r.status,
-      createdAt: r.createdAt,
-      imageUrl: r.image ? `/api/admin/upgrades/${r._id}/image` : '',
-      seller: byId[String(r.sellerId)] || null,
+    sellers: sellers.map((s) => ({
+      id: s._id,
+      storeName: s.storeName,
+      username: s.username,
+      email: s.email,
+      plan: isPro(s) ? 'pro' : 'free',
+      proUntil: isPro(s) ? s.proUntil : null,
+      createdAt: s.createdAt,
     })),
   });
 }));
 
-router.get('/admin/upgrades/:id/image', auth, adminOnly, wrap(async (req, res) => {
-  const r = await UpgradeRequest.findById(req.params.id).select('image');
-  if (!r || !r.image) return res.status(404).end();
-  const m = /^data:([^;]+);base64,(.*)$/s.exec(r.image);
-  if (!m) return res.status(404).end();
-  res.set('Content-Type', m[1]);
-  res.set('Cache-Control', 'private, max-age=60');
-  res.send(Buffer.from(m[2], 'base64'));
-}));
-
-router.post('/admin/upgrades/:id/approve', auth, adminOnly, wrap(async (req, res) => {
-  const r = await UpgradeRequest.findById(req.params.id);
-  if (!r) return res.status(404).json({ error: 'الطلب مش موجود' });
-  if (r.status !== 'pending') return res.status(409).json({ error: 'الطلب اتراجع قبل كده' });
-  const seller = await Seller.findById(r.sellerId);
+router.post('/admin/sellers/:id/plan', auth, adminOnly, wrap(async (req, res) => {
+  const seller = await Seller.findById(req.params.id);
   if (!seller) return res.status(404).json({ error: 'البائع مش موجود' });
-  const days = PLANS[r.plan]?.days || 30;
-  const base = isPro(seller) && seller.proUntil ? new Date(seller.proUntil) : new Date();
-  seller.plan = 'pro';
-  seller.proUntil = new Date(base.getTime() + days * 86400000);
+  const plan = req.body?.plan === 'pro' ? 'pro' : 'free';
+  if (plan === 'pro') {
+    const days = [30, 365].includes(Number(req.body?.days)) ? Number(req.body.days) : 30;
+    const base = isPro(seller) && seller.proUntil ? new Date(seller.proUntil) : new Date();
+    seller.plan = 'pro';
+    seller.proUntil = new Date(base.getTime() + days * 86400000);
+  } else {
+    seller.plan = 'free';
+    seller.proUntil = undefined;
+  }
   await seller.save();
-  r.status = 'approved';
-  r.decidedAt = new Date();
-  await r.save();
   res.json({ ok: true, seller: publicSeller(seller) });
 }));
 

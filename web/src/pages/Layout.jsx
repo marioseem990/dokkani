@@ -35,7 +35,7 @@ export default function Layout() {
           <NavLink to="/app/orders">🧾 <span>الأوردرات</span></NavLink>
           <NavLink to="/app/products">🛍️ <span>المنتجات</span></NavLink>
           <NavLink to="/app/settings">⚙️ <span>الإعدادات</span></NavLink>
-          {seller?.isAdmin ? <NavLink to="/app/admin">🔑 <span>طلبات الترقية</span></NavLink> : null}
+          {seller?.isAdmin ? <NavLink to="/app/admin">🔑 <span>الخطط</span></NavLink> : null}
         </nav>
         <div className="store">
           {seller ? (
