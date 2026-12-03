@@ -1,8 +1,8 @@
 import { FACTS } from './facts.js';
 
-const MODEL = process.env.GEMINI_MODEL || 'gemini-2.5-flash';
+const MODEL = process.env.GEMINI_MODEL || 'gemini-3.5-flash-lite';
 // if the configured model is not available for this key, try these in order
-const FALLBACK_MODELS = ['gemini-2.5-flash', 'gemini-2.0-flash', 'gemini-1.5-flash'];
+const FALLBACK_MODELS = ['gemini-3.5-flash-lite', 'gemini-flash-latest', 'gemini-2.5-flash'];
 const API = 'https://generativelanguage.googleapis.com/v1beta/models';
 
 // simple per-IP rate limit, in memory
