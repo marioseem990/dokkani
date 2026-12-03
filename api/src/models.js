@@ -1,0 +1,94 @@
+import mongoose from 'mongoose';
+
+const { Schema, model } = mongoose;
+
+const sellerSchema = new Schema(
+  {
+    storeName: { type: String, required: true, trim: true },
+    username: { type: String, required: true, unique: true, lowercase: true, trim: true, index: true },
+    email: { type: String, required: true, unique: true, lowercase: true, trim: true },
+    passwordHash: { type: String, required: true },
+    phone: { type: String, default: '' },
+    bio: { type: String, default: '' },
+    shippingFee: { type: Number, default: 50 },
+    orderSeq: { type: Number, default: 1000 },
+    whatsappMode: { type: String, enum: ['simulated', 'meta'], default: 'simulated' },
+    metaPhoneNumberId: { type: String, default: '' },
+    metaToken: { type: String, default: '' },
+  },
+  { timestamps: true }
+);
+
+const productSchema = new Schema(
+  {
+    sellerId: { type: Schema.Types.ObjectId, ref: 'Seller', required: true, index: true },
+    title: { type: String, required: true, trim: true },
+    description: { type: String, default: '' },
+    price: { type: Number, required: true, min: 0 },
+    stock: { type: Number, default: 0, min: 0 },
+    options: { type: [String], default: [] },
+    image: { type: String, default: '' }, // data URL or remote URL
+    active: { type: Boolean, default: true },
+  },
+  { timestamps: true }
+);
+
+const orderItemSchema = new Schema(
+  {
+    productId: { type: Schema.Types.ObjectId, ref: 'Product' },
+    title: String,
+    price: Number,
+    qty: Number,
+    variant: { type: String, default: '' },
+  },
+  { _id: false }
+);
+
+const orderSchema = new Schema(
+  {
+    sellerId: { type: Schema.Types.ObjectId, ref: 'Seller', required: true, index: true },
+    orderNumber: { type: Number, required: true },
+    customerName: { type: String, required: true },
+    customerPhone: { type: String, required: true },
+    customerAddress: { type: String, default: '' },
+    governorate: { type: String, default: '' },
+    note: { type: String, default: '' },
+    items: { type: [orderItemSchema], default: [] },
+    subtotal: { type: Number, default: 0 },
+    shipping: { type: Number, default: 0 },
+    total: { type: Number, default: 0 },
+    paymentMethod: { type: String, enum: ['cod', 'instapay', 'vodafone_cash'], default: 'cod' },
+    status: {
+      type: String,
+      enum: ['new', 'confirmed', 'cancelled', 'shipped', 'delivered', 'returned'],
+      default: 'new',
+      index: true,
+    },
+    stockRestored: { type: Boolean, default: false },
+    confirmedAt: Date,
+    cancelledAt: Date,
+  },
+  { timestamps: true }
+);
+orderSchema.index({ sellerId: 1, orderNumber: 1 }, { unique: true });
+
+const messageSchema = new Schema(
+  {
+    sellerId: { type: Schema.Types.ObjectId, ref: 'Seller', required: true, index: true },
+    orderId: { type: Schema.Types.ObjectId, ref: 'Order', index: true },
+    direction: { type: String, enum: ['out', 'in'], required: true },
+    phone: { type: String, default: '' },
+    body: { type: String, default: '' },
+    kind: { type: String, default: 'text' },
+    provider: { type: String, default: 'simulated' },
+    simulated: { type: Boolean, default: true },
+    status: { type: String, default: 'sent' },
+    error: { type: String, default: '' },
+  },
+  { timestamps: true }
+);
+
+export const Seller = model('Seller', sellerSchema);
+export const Product = model('Product', productSchema);
+export const Order = model('Order', orderSchema);
+export const Message = model('Message', messageSchema);

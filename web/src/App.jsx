@@ -1,0 +1,48 @@
+import { Routes, Route, Navigate, useParams } from 'react-router-dom';
+import Landing from './pages/Landing.jsx';
+import Auth from './pages/Auth.jsx';
+import Storefront from './pages/Storefront.jsx';
+import Layout from './pages/Layout.jsx';
+import Overview from './pages/Overview.jsx';
+import Orders from './pages/Orders.jsx';
+import Products from './pages/Products.jsx';
+import Settings from './pages/Settings.jsx';
+import { Toaster } from './components/ui.jsx';
+import { getToken } from './api.js';
+
+function Guard({ children }) {
+  return getToken() ? children : <Navigate to="/login" replace />;
+}
+
+function StoreRoute() {
+  const { username } = useParams();
+  return <Storefront username={username} />;
+}
+
+export default function App() {
+  return (
+    <>
+      <Toaster />
+      <Routes>
+        <Route path="/" element={<Landing />} />
+        <Route path="/login" element={<Auth mode="login" />} />
+        <Route path="/signup" element={<Auth mode="signup" />} />
+        <Route
+          path="/app"
+          element={
+            <Guard>
+              <Layout />
+            </Guard>
+          }
+        >
+          <Route index element={<Overview />} />
+          <Route path="orders" element={<Orders />} />
+          <Route path="products" element={<Products />} />
+          <Route path="settings" element={<Settings />} />
+        </Route>
+        <Route path="/:username" element={<StoreRoute />} />
+        <Route path="*" element={<Navigate to="/" replace />} />
+      </Routes>
+    </>
+  );
+}
