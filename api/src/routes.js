@@ -5,7 +5,7 @@ import { Seller, Product, Order, Message } from './models.js';
 import { normalizePhone, readReply, slugifyUsername, RESERVED } from './utils.js';
 import { sendOrderConfirmation, notifySellerNewOrder, logInbound, sendText, findSellerForWebhook } from './whatsapp.js';
 import { PLANS, PRO_FEATURES, isAdmin, isPro, publicPlan, FREE_PRODUCT_LIMIT, ownerWhatsapp } from './plan.js';
-import { askAssistant } from './chat.js';
+import { askAssistant, listModels } from './chat.js';
 
 const router = express.Router();
 const wrap = (fn) => (req, res) => fn(req, res).catch((err) => {
@@ -468,6 +468,10 @@ router.get('/plan', (req, res) => {
     freeProductLimit: FREE_PRODUCT_LIMIT,
   });
 });
+
+router.get('/admin/assistant/models', auth, adminOnly, wrap(async (req, res) => {
+  res.json(await listModels());
+}));
 
 router.get('/admin/sellers', auth, adminOnly, wrap(async (req, res) => {
   const sellers = await Seller.find({}).select('storeName username email plan proUntil createdAt').sort({ createdAt: -1 }).limit(200);

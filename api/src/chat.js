@@ -1,6 +1,8 @@
 import { FACTS } from './facts.js';
 
 const MODEL = process.env.GEMINI_MODEL || 'gemini-2.5-flash';
+// if the configured model is not available for this key, try these in order
+const FALLBACK_MODELS = ['gemini-2.5-flash', 'gemini-2.0-flash', 'gemini-1.5-flash'];
 const API = 'https://generativelanguage.googleapis.com/v1beta/models';
 
 // simple per-IP rate limit, in memory
@@ -42,35 +44,63 @@ export async function askAssistant(messages, ip) {
     };
   }
   const contents = messages.map((m) => ({ role: m.role, parts: [{ text: m.text }] }));
+  const models = [...new Set([MODEL, ...FALLBACK_MODELS])];
   try {
-    const res = await fetch(`${API}/${MODEL}:generateContent?key=${key}`, {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({
-        systemInstruction: { parts: [{ text: FACTS }] },
-        contents,
-        generationConfig: { temperature: 0.2, maxOutputTokens: 500, topP: 0.9 },
-      }),
-    });
-    const data = await res.json().catch(() => ({}));
-    if (!res.ok) {
-      // never log message bodies or personal data
-      console.error('assistant upstream error', res.status, data?.error?.status || '');
-      return {
-        status: 502,
-        body: { error: 'upstream', reply: 'حصلت مشكلة مؤقتة. جرّب تاني بعد شوية.' },
-      };
+    let lastStatus = 0;
+    for (const model of models) {
+      const res = await fetch(`${API}/${model}:generateContent?key=${key}`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          systemInstruction: { parts: [{ text: FACTS }] },
+          contents,
+          generationConfig: { temperature: 0.2, maxOutputTokens: 500, topP: 0.9 },
+        }),
+      });
+      const data = await res.json().catch(() => ({}));
+      if (!res.ok) {
+        // never log message bodies or personal data
+        console.error('assistant upstream error', model, res.status, data?.error?.status || '');
+        lastStatus = res.status;
+        // model not available for this key: try the next one
+        if (res.status === 404) continue;
+        break;
+      }
+      const text = (data?.candidates?.[0]?.content?.parts || [])
+        .map((p) => p.text || '')
+        .join('')
+        .trim();
+      if (!text) {
+        return { status: 502, body: { error: 'empty', reply: 'مقدرتش أجاوب على السؤال ده. جرّب صيغة تانية.' } };
+      }
+      if (model !== MODEL) console.log('assistant served by fallback model', model);
+      return { status: 200, body: { reply: text } };
     }
-    const text = (data?.candidates?.[0]?.content?.parts || [])
-      .map((p) => p.text || '')
-      .join('')
-      .trim();
-    if (!text) {
-      return { status: 502, body: { error: 'empty', reply: 'مقدرتش أجاوب على السؤال ده. جرّب صيغة تانية.' } };
-    }
-    return { status: 200, body: { reply: text } };
+    console.error('assistant upstream gave up', lastStatus);
+    return {
+      status: 502,
+      body: { error: 'upstream', reply: 'حصلت مشكلة مؤقتة. جرّب تاني بعد شوية.' },
+    };
   } catch (err) {
     console.error('assistant request failed', String(err.message || err).slice(0, 120));
     return { status: 502, body: { error: 'network', reply: 'حصلت مشكلة في الاتصال. جرّب تاني.' } };
+  }
+}
+
+// admin diagnostics: which models this key can actually use (no secrets returned)
+export async function listModels() {
+  const key = process.env.GEMINI_API_KEY || process.env.GOOGLE_API_KEY;
+  if (!key) return { ok: false, error: 'no_key' };
+  try {
+    const res = await fetch(`https://generativelanguage.googleapis.com/v1beta/models?key=${key}&pageSize=200`);
+    const data = await res.json().catch(() => ({}));
+    return {
+      ok: res.ok,
+      status: res.status,
+      upstream: data?.error?.status || null,
+      models: (data?.models || []).map((m) => m.name),
+    };
+  } catch (err) {
+    return { ok: false, error: String(err.message || err).slice(0, 120) };
   }
 }
