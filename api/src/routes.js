@@ -724,7 +724,12 @@ router.get('/orders/:id/messages', auth, wrap(async (req, res) => {
   res.json({ messages });
 }));
 
-router.get('/health', (req, res) => res.json({ ok: true, mode: 'dokkani', time: new Date().toISOString() }));
+let healthHits = 0;
+router.get('/health', (req, res) => {
+  healthHits += 1;
+  console.log(`health ping #${healthHits} at ${new Date().toISOString()} uptime=${Math.round(process.uptime())}s`);
+  res.json({ ok: true, mode: 'dokkani', time: new Date().toISOString(), uptimeSec: Math.round(process.uptime()), hits: healthHits });
+});
 
 export default router;
 
