@@ -36,13 +36,9 @@ export function waMe(text) {
   return `https://wa.me/${ownerWhatsapp()}?text=${encodeURIComponent(text)}`;
 }
 
-// Admin access: the account(s) that may review upgrade requests.
+// Admin access is a real role on the account, never an email list.
 export function isAdmin(seller) {
-  const list = (process.env.ADMIN_EMAILS || 'demo@dokkani.app')
-    .split(',')
-    .map((s) => s.trim().toLowerCase())
-    .filter(Boolean);
-  return list.includes(String(seller?.email || '').toLowerCase());
+  return seller?.role === 'admin';
 }
 
 export function isPro(seller) {

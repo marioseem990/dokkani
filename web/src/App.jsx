@@ -8,7 +8,7 @@ import Orders from './pages/Orders.jsx';
 import Products from './pages/Products.jsx';
 import Settings from './pages/Settings.jsx';
 import Upgrade from './pages/Upgrade.jsx';
-import Admin from './pages/Admin.jsx';
+import Console from './pages/Console.jsx';
 import Ads from './pages/Ads.jsx';
 import Stats from './pages/Stats.jsx';
 import ChatWidget from './components/ChatWidget.jsx';
@@ -47,8 +47,8 @@ export default function App() {
           <Route path="ads" element={<Ads />} />
           <Route path="stats" element={<Stats />} />
           <Route path="settings" element={<Settings />} />
-          <Route path="admin" element={<Admin />} />
         </Route>
+        <Route path="/console" element={<Console />} />
         <Route path="/upgrade" element={<Upgrade />} />
         <Route path="/s/:username" element={<StoreRoute />} />
         <Route path="/:username" element={<StoreRoute />} />

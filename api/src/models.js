@@ -7,6 +7,7 @@ const jsonOpts = {
   timestamps: true,
   toJSON: {
     transform: (doc, ret) => {
+      delete ret.passwordHash; delete ret.totpSecret; delete ret.recoveryHashes; delete ret.resetCodeHash; delete ret.metaToken; delete ret.totpLastStep;
       if (ret._id !== undefined) {
         ret.id = String(ret._id);
         delete ret._id;
@@ -36,6 +37,8 @@ const sellerSchema = new Schema(
     metaToken: { type: String, default: '' },
     totpSecret: { type: String, default: '' },
     totpEnabled: { type: Boolean, default: false },
+    totpLastStep: { type: Number, default: 0 },
+    role: { type: String, enum: ['seller', 'admin'], default: 'seller', index: true },
     recoveryHashes: { type: [String], default: [] },
     aiMonth: { type: String, default: '' },
     aiCount: { type: Number, default: 0 },
@@ -137,3 +140,25 @@ const upgradeRequestSchema = new Schema(
 );
 
 export const UpgradeRequest = model('UpgradeRequest', upgradeRequestSchema);
+
+const adminAuditSchema = new Schema(
+  {
+    actorId: { type: Schema.Types.ObjectId, index: true },
+    actorEmail: { type: String, default: '' },
+    action: { type: String, required: true, index: true }, // login_success, login_fail, approve, reject, bootstrap, 2fa_enabled
+    targetId: { type: String, default: '' },
+    targetEmail: { type: String, default: '' },
+    detail: { type: String, default: '' },
+    ip: { type: String, default: '' },
+    ua: { type: String, default: '' },
+  },
+  jsonOpts
+);
+adminAuditSchema.index({ createdAt: -1 });
+export const AdminAudit = model('AdminAudit', adminAuditSchema);
+
+const planConfigSchema = new Schema(
+  { key: { type: String, unique: true, required: true }, plans: { type: Schema.Types.Mixed, default: {} } },
+  jsonOpts
+);
+export const PlanConfig = model('PlanConfig', planConfigSchema);

@@ -1,13 +1,13 @@
 import express from 'express';
 import bcrypt from 'bcryptjs';
 import jwt from 'jsonwebtoken';
-import { Seller, Product, Order, Message } from './models.js';
+import { Seller, Product, Order, Message, PlanConfig } from './models.js';
 import { normalizePhone, readReply, slugifyUsername, RESERVED } from './utils.js';
 import { sendOrderConfirmation, notifySellerNewOrder, logInbound, sendText, findSellerForWebhook } from './whatsapp.js';
 import { limit, clientIp } from './security.js';
 import { sendSignupNotice, sendResetCode, mailConfigured } from './mail.js';
 import crypto from 'node:crypto';
-import { PLANS, PRO_FEATURES, isAdmin, isPro, publicPlan, FREE_PRODUCT_LIMIT, FREE_ADS_MONTHLY, FREE_EXPORT_MONTHLY, ownerWhatsapp } from './plan.js';
+import { PLANS, PRO_FEATURES, isPro, publicPlan, FREE_PRODUCT_LIMIT, FREE_ADS_MONTHLY, FREE_EXPORT_MONTHLY, ownerWhatsapp } from './plan.js';
 import { askAssistant, listModels, probeModel, writePost } from './chat.js';
 import { newSecret, verifyCode, otpauthUrl, newRecoveryCodes } from './twofa.js';
 import { runBackup, lastBackup } from './backup.js';
@@ -30,6 +30,7 @@ const secret = () => {
 };
 const sign = (seller) => jwt.sign({ id: String(seller._id) }, secret(), { expiresIn: '30d' });
 
+export { secret as jwtSecret };
 export function publicSeller(s) {
   return {
     id: s._id,
@@ -46,11 +47,6 @@ export function publicSeller(s) {
     ...publicPlan(s),
     createdAt: s.createdAt,
   };
-}
-
-function adminOnly(req, res, next) {
-  if (!isAdmin(req.seller)) return res.status(403).json({ error: 'الصفحة دي للمالك بس' });
-  next();
 }
 
 function publicProduct(p) {
@@ -77,8 +73,10 @@ async function auth(req, res, next) {
   if (!token) return res.status(401).json({ error: 'محتاج تسجيل الدخول' });
   try {
     const payload = jwt.verify(token, secret());
+    if (payload.scope) return res.status(401).json({ error: 'الجلسة انتهت، سجّل الدخول تاني' });
     const seller = await Seller.findById(payload.id);
     if (!seller) return res.status(401).json({ error: 'الحساب مش موجود' });
+    if (seller.role === 'admin') return res.status(403).json({ error: 'الحساب ده مش حساب متجر' });
     req.seller = seller;
     next();
   } catch {
@@ -92,7 +90,7 @@ async function optionalAuth(req, res, next) {
   if (!token) return next();
   try {
     const payload = jwt.verify(token, secret());
-    req.seller = await Seller.findById(payload.id);
+    req.seller = payload.scope ? null : await Seller.findOne({ _id: payload.id, role: { $ne: 'admin' } });
   } catch {
     req.seller = null;
   }
@@ -198,7 +196,7 @@ router.post('/auth/forgot', wrap(async (req, res) => {
   if (!mailConfigured()) {
     return res.status(503).json({ error: 'استرجاع الباسورد مش مفعّل دلوقتي. كلم صاحب المتجر على واتساب.' });
   }
-  const seller = await Seller.findOne({ email });
+  const seller = await Seller.findOne({ email, role: { $ne: 'admin' } });
   if (seller) {
     const code = String(Math.floor(100000 + Math.random() * 900000));
     seller.resetCodeHash = await bcrypt.hash(code, 10);
@@ -218,7 +216,7 @@ router.post('/auth/reset', wrap(async (req, res) => {
   if (!/^\d{6}$/.test(code)) return res.status(400).json({ error: 'الكود 6 أرقام' });
   const key = `reset:${clientIp(req)}:${email}`;
   if (limit(key, 10, 15 * 60 * 1000)) return res.status(429).json({ error: 'محاولات كتير، استنى شوية' });
-  const seller = await Seller.findOne({ email });
+  const seller = await Seller.findOne({ email, role: { $ne: 'admin' } });
   if (!seller || !seller.resetCodeHash || !seller.resetCodeExpires) {
     return res.status(400).json({ error: 'الكود غلط أو انتهت صلاحيته' });
   }
@@ -256,7 +254,7 @@ router.post('/auth/login', wrap(async (req, res) => {
   if (limit(key, 12, 15 * 60 * 1000)) {
     return res.status(429).json({ error: 'محاولات دخول كتير. استنى ربع ساعة وجرّب تاني.' });
   }
-  const seller = await Seller.findOne({ email: String(email || '').toLowerCase().trim() });
+  const seller = await Seller.findOne({ email: String(email || '').toLowerCase().trim(), role: { $ne: 'admin' } });
   if (!seller) return res.status(401).json({ error: 'الإيميل أو الباسورد غلط' });
   const ok = await bcrypt.compare(String(password || ''), seller.passwordHash);
   if (!ok) return res.status(401).json({ error: 'الإيميل أو الباسورد غلط' });
@@ -602,7 +600,7 @@ router.post('/orders/:id/resend', auth, wrap(async (req, res) => {
 /* ---------------- public storefront ---------------- */
 
 router.get('/public/:username', wrap(async (req, res) => {
-  const seller = await Seller.findOne({ username: String(req.params.username).toLowerCase() });
+  const seller = await Seller.findOne({ username: String(req.params.username).toLowerCase(), role: { $ne: 'admin' } });
   if (!seller) return res.status(404).json({ error: 'المتجر مش موجود' });
   const products = await Product.find({ sellerId: seller._id, active: true }).sort({ createdAt: -1 });
   res.json({
@@ -622,7 +620,7 @@ router.post('/public/:username/orders', wrap(async (req, res) => {
   if (limit(`order:${clientIp(req)}`, 20, 10 * 60 * 1000)) {
     return res.status(429).json({ error: 'بعثت أوردرات كتير. استنى شوية وجرّب تاني.' });
   }
-  const seller = await Seller.findOne({ username: String(req.params.username).toLowerCase() });
+  const seller = await Seller.findOne({ username: String(req.params.username).toLowerCase(), role: { $ne: 'admin' } });
   if (!seller) return res.status(404).json({ error: 'المتجر مش موجود' });
   try {
     const order = await createOrder(seller, req.body || {});
@@ -781,72 +779,22 @@ router.post('/ads', auth, wrap(async (req, res) => {
 
 /* ---------------- plans, upgrade requests, admin ---------------- */
 
-router.get('/plan', (req, res) => {
+export async function currentPlans() {
+  const out = JSON.parse(JSON.stringify(PLANS));
+  try {
+    const doc = await PlanConfig.findOne({ key: 'plans' }).lean();
+    for (const k of Object.keys(out)) Object.assign(out[k], (doc && doc.plans && doc.plans[k]) || {}, { key: k });
+  } catch {}
+  return out;
+}
+
+router.get('/plan', wrap(async (req, res) => {
   res.json({
-    plans: PLANS,
+    plans: await currentPlans(),
     features: PRO_FEATURES,
     ownerWhatsapp: ownerWhatsapp(),
     freeProductLimit: FREE_PRODUCT_LIMIT,
   });
-});
-
-router.get('/admin/assistant/models', auth, adminOnly, wrap(async (req, res) => {
-  res.json(await listModels());
-}));
-
-router.get('/admin/assistant/probe', auth, adminOnly, wrap(async (req, res) => {
-  res.json(await probeModel(req.query.model));
-}));
-
-router.get('/admin/sellers', auth, adminOnly, wrap(async (req, res) => {
-  const sellers = await Seller.find({}).select('storeName username email plan proUntil createdAt').sort({ createdAt: -1 }).limit(200);
-  res.json({
-    sellers: sellers.map((s) => ({
-      id: s._id,
-      storeName: s.storeName,
-      username: s.username,
-      email: s.email,
-      plan: isPro(s) ? 'pro' : 'free',
-      proUntil: isPro(s) ? s.proUntil : null,
-      createdAt: s.createdAt,
-    })),
-  });
-}));
-
-router.delete('/admin/sellers/:id', auth, adminOnly, wrap(async (req, res) => {
-  const seller = await Seller.findById(req.params.id);
-  if (!seller) return res.status(404).json({ error: 'البائع مش موجود' });
-  if (isAdmin(seller)) return res.status(400).json({ error: 'مش ممكن تحذف حساب المالك' });
-  await Product.deleteMany({ sellerId: seller._id });
-  await Order.deleteMany({ sellerId: seller._id });
-  await Message.deleteMany({ sellerId: seller._id });
-  await seller.deleteOne();
-  res.json({ ok: true });
-}));
-
-router.post('/admin/sellers/:id/plan', auth, adminOnly, wrap(async (req, res) => {
-  const seller = await Seller.findById(req.params.id);
-  if (!seller) return res.status(404).json({ error: 'البائع مش موجود' });
-  const plan = req.body?.plan === 'pro' ? 'pro' : 'free';
-  if (plan === 'pro') {
-    const days = [30, 365].includes(Number(req.body?.days)) ? Number(req.body.days) : 30;
-    const base = isPro(seller) && seller.proUntil ? new Date(seller.proUntil) : new Date();
-    seller.plan = 'pro';
-    seller.proUntil = new Date(base.getTime() + days * 86400000);
-  } else {
-    seller.plan = 'free';
-    seller.proUntil = undefined;
-  }
-  if (req.body?.resetUsage) {
-    seller.aiMonth = '';
-    seller.aiCount = 0;
-    seller.adsMonth = '';
-    seller.adsCount = 0;
-    seller.exportMonth = '';
-    seller.exportCount = 0;
-  }
-  await seller.save();
-  res.json({ ok: true, seller: publicSeller(seller) });
 }));
 
 /* ---------------- seller statistics + CSV export ---------------- */

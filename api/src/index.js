@@ -6,6 +6,7 @@ import fs from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import { connectDb } from './db.js';
 import routes from './routes.js';
+import adminRoutes from './admin.js';
 import { securityHeaders } from './security.js';
 import { startBackupScheduler } from './backup.js';
 
@@ -19,6 +20,7 @@ const allowedOrigins = (process.env.APP_ORIGINS || '').split(',').map((o) => o.t
 app.use(cors({ origin: allowedOrigins.length ? allowedOrigins : false }));
 app.use(express.json({ limit: '2mb', verify: (req, res, buf) => { req.rawBody = buf; } }));
 
+app.use('/api/admin', adminRoutes);
 app.use('/api', routes);
 
 const webDir = process.env.WEB_DIR || path.resolve(__dirname, '../../web/dist');

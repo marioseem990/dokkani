@@ -38,7 +38,6 @@ export default function Layout() {
           <NavLink to="/app/stats"><IconStats /> <span>إحصائيات</span></NavLink>
           <NavLink to="/app/ads"><IconSparkle /> <span>إعلاني</span></NavLink>
           <NavLink to="/app/settings"><IconSettings /> <span>الإعدادات</span></NavLink>
-          {seller?.isAdmin ? <NavLink to="/app/admin"><IconKey /> <span>الخطط</span></NavLink> : null}
         </nav>
         <div className="store">
           {seller ? (
