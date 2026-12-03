@@ -5,12 +5,12 @@ import { Seller, Product, Order, Message } from './models.js';
 import { normalizePhone } from './utils.js';
 
 const PRODUCTS = [
-  { title: 'فستان صيفي كتان', price: 450, stock: 8, options: ['S', 'M', 'L'], description: 'كتان طبيعي، مناسب للصيف، متوفر ٣ مقاسات.' },
-  { title: 'تيشيرت أوفر سايز', price: 220, stock: 15, options: ['أبيض', 'أسود', 'بيج'], description: 'قطن 100%، مقاس واحد يناسب الكل.' },
-  { title: 'حقيبة كتف جلد', price: 380, stock: 5, options: [], description: 'جلد صناعي بحزام طويل، جيب داخلي بسحاب.' },
-  { title: 'طقم إكسسوارات فضة', price: 290, stock: 12, options: [], description: 'سلسلة وحلق، فضة مطلية، تيجي في علبة هدية.' },
-  { title: 'كارديجان تريكو', price: 340, stock: 2, options: ['M', 'L'], description: 'تريكو خفيف، مناسب للبرد الخفيف.' },
-  { title: 'إيشارب حرير', price: 150, stock: 20, options: ['أزرق', 'وردي'], description: 'حرير ناعم، أطراف مشغولة بإيد.' },
+  { title: 'فستان صيفي كتان', image: '/demo/p1.jpg', price: 450, stock: 8, options: ['S', 'M', 'L'], description: 'كتان طبيعي، مناسب للصيف، متوفر ٣ مقاسات.' },
+  { title: 'تيشيرت أوفر سايز', image: '/demo/p2.jpg', price: 220, stock: 15, options: ['أبيض', 'أسود', 'بيج'], description: 'قطن 100%، مقاس واحد يناسب الكل.' },
+  { title: 'حقيبة كتف جلد', image: '/demo/p3.jpg', price: 380, stock: 5, options: [], description: 'جلد صناعي بحزام طويل، جيب داخلي بسحاب.' },
+  { title: 'طقم إكسسوارات فضة', image: '/demo/p4.jpg', price: 290, stock: 12, options: [], description: 'سلسلة وحلق، فضة مطلية، تيجي في علبة هدية.' },
+  { title: 'كارديجان تريكو', image: '/demo/p5.jpg', price: 340, stock: 2, options: ['M', 'L'], description: 'تريكو خفيف، مناسب للبرد الخفيف.' },
+  { title: 'إيشارب حرير', image: '/demo/p6.jpg', price: 150, stock: 20, options: ['أزرق', 'وردي'], description: 'حرير ناعم، أطراف مشغولة بإيد.' },
 ];
 
 const ORDERS = [

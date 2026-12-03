@@ -38,7 +38,7 @@ export default function Landing() {
 
           <div className="phone-frame">
             <div className="screen">
-              <div style={{ background: 'linear-gradient(160deg,#0e7c66,#0a5a4a)', color: '#fff', padding: '18px 14px' }}>
+              <div style={{ background: 'linear-gradient(160deg,#a9502f,#8a3f24)', color: '#fff', padding: '18px 14px' }}>
                 <div style={{ width: 38, height: 38, borderRadius: 12, background: 'rgba(255,255,255,.18)', display: 'grid', placeItems: 'center', fontWeight: 800, marginBottom: 8 }}>ن</div>
                 <div style={{ fontWeight: 800, fontSize: 17 }}>نورا ستايل</div>
                 <div style={{ fontSize: 11.5, opacity: 0.85, marginTop: 3 }}>هدوم وإكسسوارات بنختارها بإيدنا</div>
@@ -51,7 +51,7 @@ export default function Landing() {
                   ['إيشارب حرير', '150 ج.م'],
                 ].map(([t, p]) => (
                   <div key={t} style={{ border: '1px solid var(--line)', borderRadius: 12, overflow: 'hidden' }}>
-                    <div style={{ aspectRatio: '1/1', background: 'linear-gradient(135deg,#eef6f3,#f7f9f8)' }} />
+                    <div style={{ aspectRatio: '1/1', background: 'linear-gradient(135deg,#f8f0e6,#fdfaf5)' }} />
                     <div style={{ padding: '7px 8px 9px' }}>
                       <div style={{ fontSize: 11.5, fontWeight: 700 }}>{t}</div>
                       <div style={{ fontSize: 12, fontWeight: 800, color: 'var(--brand-dark)' }}>{p}</div>

@@ -39,7 +39,11 @@ function publicProduct(p) {
     stock: p.stock,
     options: p.options,
     active: p.active,
-    imageUrl: p.image ? `/api/img/${p._id}?v=${new Date(p.updatedAt).getTime()}` : '',
+    imageUrl: !p.image
+      ? ''
+      : /^(https?:|\/)/.test(p.image)
+        ? p.image
+        : `/api/img/${p._id}?v=${new Date(p.updatedAt).getTime()}`,
     createdAt: p.createdAt,
   };
 }
