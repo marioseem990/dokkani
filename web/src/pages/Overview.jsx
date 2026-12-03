@@ -60,7 +60,7 @@ export default function Overview() {
           ) : (
             <div style={{ display: 'flex', flexDirection: 'column' }}>
               {orders.map((o) => (
-                <div key={o._id} style={{ display: 'flex', justifyContent: 'space-between', gap: 10, padding: '10px 0', borderBottom: '1px solid #f1e8dc' }}>
+                <div key={o.id} style={{ display: 'flex', justifyContent: 'space-between', gap: 10, padding: '10px 0', borderBottom: '1px solid #f1e8dc' }}>
                   <div>
                     <div className="cell-strong">#{o.orderNumber} · {o.customerName}</div>
                     <div className="cell-sub">{o.items.map((i) => `${i.title} ×${i.qty}`).join(' · ')}</div>

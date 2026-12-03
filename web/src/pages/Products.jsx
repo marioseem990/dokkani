@@ -28,13 +28,13 @@ export default function Products() {
 
   async function remove(p) {
     if (!confirm(`تحذف "${p.title}"؟`)) return;
-    await api(`/products/${p._id}`, { method: 'DELETE' });
+    await api(`/products/${p.id}`, { method: 'DELETE' });
     toast('اتحذف');
     load();
   }
 
   async function toggle(p) {
-    await api(`/products/${p._id}`, { method: 'PATCH', body: { active: !p.active } });
+    await api(`/products/${p.id}`, { method: 'PATCH', body: { active: !p.active } });
     load();
   }
 
@@ -55,7 +55,7 @@ export default function Products() {
       ) : (
         <div className="grid-products">
           {products.map((p) => (
-            <div className="pcard" key={p._id}>
+            <div className="pcard" key={p.id}>
               <Thumb src={p.imageUrl} label={p.title} />
               <div className="body">
                 <div className="t">{p.title}</div>
@@ -129,7 +129,7 @@ function ProductModal({ initial, onClose, onSaved }) {
         active: form.active,
       };
       if (form.image) body.image = form.image;
-      if (initial._id) await api(`/products/${initial._id}`, { method: 'PATCH', body });
+      if (initial.id) await api(`/products/${initial.id}`, { method: 'PATCH', body });
       else await api('/products', { method: 'POST', body });
       toast('اتحفظ');
       onSaved();
@@ -141,7 +141,7 @@ function ProductModal({ initial, onClose, onSaved }) {
   }
 
   return (
-    <Modal title={initial._id ? 'تعديل المنتج' : 'منتج جديد'} onClose={onClose}>
+    <Modal title={initial.id ? 'تعديل المنتج' : 'منتج جديد'} onClose={onClose}>
       {err ? <div className="err">{err}</div> : null}
       <form onSubmit={save}>
         <div className="uploader" onClick={() => fileRef.current?.click()} style={{ marginBottom: 14 }}>

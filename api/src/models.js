@@ -2,6 +2,20 @@ import mongoose from 'mongoose';
 
 const { Schema, model } = mongoose;
 
+// Every API response carries one identifier shape: `id` (string). Never `_id`.
+const jsonOpts = {
+  timestamps: true,
+  toJSON: {
+    transform: (doc, ret) => {
+      if (ret._id !== undefined) {
+        ret.id = String(ret._id);
+        delete ret._id;
+      }
+      return ret;
+    },
+  },
+};
+
 const sellerSchema = new Schema(
   {
     storeName: { type: String, required: true, trim: true },
@@ -30,7 +44,7 @@ const sellerSchema = new Schema(
     exportMonth: { type: String, default: '' },
     exportCount: { type: Number, default: 0 },
   },
-  { timestamps: true }
+  jsonOpts
 );
 
 const productSchema = new Schema(
@@ -44,7 +58,7 @@ const productSchema = new Schema(
     image: { type: String, default: '' }, // data URL or remote URL
     active: { type: Boolean, default: true },
   },
-  { timestamps: true }
+  jsonOpts
 );
 
 const orderItemSchema = new Schema(
@@ -82,7 +96,7 @@ const orderSchema = new Schema(
     confirmedAt: Date,
     cancelledAt: Date,
   },
-  { timestamps: true }
+  jsonOpts
 );
 orderSchema.index({ sellerId: 1, orderNumber: 1 }, { unique: true });
 
@@ -101,7 +115,7 @@ const messageSchema = new Schema(
     link: { type: String, default: '' }, // wa.me click-to-send URL
     sentAt: Date,
   },
-  { timestamps: true }
+  jsonOpts
 );
 
 export const Seller = model('Seller', sellerSchema);
@@ -119,7 +133,7 @@ const upgradeRequestSchema = new Schema(
     status: { type: String, enum: ['pending', 'approved', 'rejected'], default: 'pending', index: true },
     decidedAt: Date,
   },
-  { timestamps: true }
+  jsonOpts
 );
 
 export const UpgradeRequest = model('UpgradeRequest', upgradeRequestSchema);

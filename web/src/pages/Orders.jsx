@@ -71,7 +71,7 @@ export default function Orders() {
             </thead>
             <tbody>
               {shown.map((o) => (
-                <tr key={o._id} onClick={() => setOpenId(o._id)}>
+                <tr key={o.id} onClick={() => setOpenId(o.id)}>
                   <td className="cell-strong nowrap">#{o.orderNumber}</td>
                   <td>
                     <div className="cell-strong">{o.customerName}</div>
@@ -237,7 +237,7 @@ function OrderDrawer({ id, onClose, onChanged }) {
               </div>
               {msgs.length === 0 ? <div className="small muted">مفيش رسايل.</div> : null}
               {msgs.map((m) => (
-                <div key={m._id} className={`bubble ${m.direction === 'out' ? 'out' : 'in'}`}>
+                <div key={m.id} className={`bubble ${m.direction === 'out' ? 'out' : 'in'}`}>
                   {m.body}
                   <span className="t">
                     {new Date(m.createdAt).toLocaleTimeString('ar-EG', { hour: '2-digit', minute: '2-digit' })}
@@ -248,7 +248,7 @@ function OrderDrawer({ id, onClose, onChanged }) {
                     <div className="wa-link">
                       <a className="btn sm" href={m.link} target="_blank" rel="noreferrer">افتح واتساب وأرسل</a>
                       {m.status === 'ready' ? (
-                        <button className="btn ghost sm" disabled={busy} onClick={() => markSent(m._id)}>علّم كإرسال</button>
+                        <button className="btn ghost sm" disabled={busy} onClick={() => markSent(m.id)}>علّم كإرسال</button>
                       ) : (
                         <span className="badge ok">اتبعتت</span>
                       )}
