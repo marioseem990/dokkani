@@ -13,6 +13,8 @@ const sellerSchema = new Schema(
     shippingFee: { type: Number, default: 50 },
     orderSeq: { type: Number, default: 1000 },
     whatsappMode: { type: String, enum: ['link', 'simulated', 'meta'], default: 'link' },
+    plan: { type: String, enum: ['free', 'pro'], default: 'free' },
+    proUntil: Date,
     metaPhoneNumberId: { type: String, default: '' },
     metaToken: { type: String, default: '' },
   },
@@ -94,3 +96,18 @@ export const Seller = model('Seller', sellerSchema);
 export const Product = model('Product', productSchema);
 export const Order = model('Order', orderSchema);
 export const Message = model('Message', messageSchema);
+
+const upgradeRequestSchema = new Schema(
+  {
+    sellerId: { type: Schema.Types.ObjectId, ref: 'Seller', required: true, index: true },
+    plan: { type: String, enum: ['monthly', 'yearly'], default: 'monthly' },
+    price: { type: Number, default: 0 },
+    note: { type: String, default: '' },
+    image: { type: String, default: '' }, // data URL, admin-only
+    status: { type: String, enum: ['pending', 'approved', 'rejected'], default: 'pending', index: true },
+    decidedAt: Date,
+  },
+  { timestamps: true }
+);
+
+export const UpgradeRequest = model('UpgradeRequest', upgradeRequestSchema);

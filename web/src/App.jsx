@@ -7,6 +7,9 @@ import Overview from './pages/Overview.jsx';
 import Orders from './pages/Orders.jsx';
 import Products from './pages/Products.jsx';
 import Settings from './pages/Settings.jsx';
+import Upgrade from './pages/Upgrade.jsx';
+import Admin from './pages/Admin.jsx';
+import ChatWidget from './components/ChatWidget.jsx';
 import { Toaster } from './components/ui.jsx';
 import { getToken } from './api.js';
 
@@ -23,6 +26,7 @@ export default function App() {
   return (
     <>
       <Toaster />
+      <ChatWidget />
       <Routes>
         <Route path="/" element={<Landing />} />
         <Route path="/login" element={<Auth mode="login" />} />
@@ -39,7 +43,9 @@ export default function App() {
           <Route path="orders" element={<Orders />} />
           <Route path="products" element={<Products />} />
           <Route path="settings" element={<Settings />} />
+          <Route path="admin" element={<Admin />} />
         </Route>
+        <Route path="/upgrade" element={<Upgrade />} />
         <Route path="/s/:username" element={<StoreRoute />} />
         <Route path="/:username" element={<StoreRoute />} />
         <Route path="*" element={<Navigate to="/" replace />} />

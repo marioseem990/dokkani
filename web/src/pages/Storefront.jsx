@@ -100,9 +100,11 @@ export default function Storefront({ username }) {
         </div>
       )}
 
-      <div className="shop-foot">
-        متجر على <b>دكاني</b>
-      </div>
+      {data.store.poweredBy ? (
+        <div className="shop-foot">
+          <a href="/" className="powered">مدعوم بدكاني · اعمل متجرك مجاناً</a>
+        </div>
+      ) : null}
 
       {cart.length > 0 ? (
         <div style={{ position: 'sticky', bottom: 0, background: '#fff', borderTop: '1px solid var(--line)', padding: 12 }}>

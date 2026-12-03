@@ -88,6 +88,20 @@ export default function Overview() {
             </a>
           </div>
           <div className="card tight">
+            <div className="card-title">
+              <span>{seller?.plan === 'pro' ? 'برو ⭐' : 'الخطة المجانية'}</span>
+              {seller?.plan === 'pro' ? <span className="badge ok">مفعّل</span> : <span className="badge gray">١٠ منتجات</span>}
+            </div>
+            <p className="small">
+              {seller?.plan === 'pro'
+                ? `برو شغال لحد ${new Date(seller.proUntil).toLocaleDateString('ar-EG')}. منتجات غير محدودة ومن غير علامة دكاني.`
+                : 'الخطة المجانية: لحد ١٠ منتجات، وعلامة «مدعوم بدكاني» في آخر صفحة متجرك.'}
+            </p>
+            <Link className="btn block sm" style={{ marginTop: 10 }} to="/upgrade">
+              {seller?.plan === 'pro' ? 'تفاصيل برو' : 'ترقية لبرو — ١٤٩ ج.م/شهر'}
+            </Link>
+          </div>
+          <div className="card tight">
             <div className="card-title">واتساب</div>
             <p className="small">
               {seller?.whatsappMode === 'meta'

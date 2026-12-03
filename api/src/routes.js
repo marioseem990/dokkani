@@ -1,9 +1,11 @@
 import express from 'express';
 import bcrypt from 'bcryptjs';
 import jwt from 'jsonwebtoken';
-import { Seller, Product, Order, Message } from './models.js';
+import { Seller, Product, Order, Message, UpgradeRequest } from './models.js';
 import { normalizePhone, readReply, slugifyUsername, RESERVED } from './utils.js';
 import { sendOrderConfirmation, notifySellerNewOrder, logInbound, sendText, findSellerForWebhook } from './whatsapp.js';
+import { PLANS, PRO_FEATURES, payout, isAdmin, isPro, publicPlan, FREE_PRODUCT_LIMIT } from './plan.js';
+import { askAssistant } from './chat.js';
 
 const router = express.Router();
 const wrap = (fn) => (req, res) => fn(req, res).catch((err) => {
@@ -26,6 +28,7 @@ export function publicSeller(s) {
     whatsappMode: s.whatsappMode,
     metaPhoneNumberId: s.metaPhoneNumberId,
     hasMetaToken: Boolean(s.metaToken),
+    ...publicPlan(s),
     createdAt: s.createdAt,
   };
 }
@@ -161,6 +164,12 @@ router.get('/products', auth, wrap(async (req, res) => {
 }));
 
 router.post('/products', auth, wrap(async (req, res) => {
+  if (!isPro(req.seller)) {
+    const count = await Product.countDocuments({ sellerId: req.seller._id });
+    if (count >= FREE_PRODUCT_LIMIT) {
+      return res.status(402).json({ error: `الخطة المجانية بتسمح بـ ${FREE_PRODUCT_LIMIT} منتجات. ترقية لبرو تفتحلك منتجات غير محدودة.`, upgrade: true });
+    }
+  }
   const b = req.body || {};
   if (!b.title || b.price === undefined) return res.status(400).json({ error: 'اسم المنتج والسعر مطلوبين' });
   const image = typeof b.image === 'string' ? b.image : '';
@@ -341,6 +350,8 @@ router.get('/public/:username', wrap(async (req, res) => {
       bio: seller.bio,
       shippingFee: seller.shippingFee,
       phone: seller.phone,
+      plan: isPro(seller) ? 'pro' : 'free',
+      poweredBy: !isPro(seller),
     },
     products: products.map(publicProduct),
   });
@@ -441,3 +452,108 @@ router.get('/orders/:id/messages', auth, wrap(async (req, res) => {
 router.get('/health', (req, res) => res.json({ ok: true, mode: 'dokkani', time: new Date().toISOString() }));
 
 export default router;
+
+/* ---------------- plans, upgrade requests, admin ---------------- */
+
+router.get('/plan', (req, res) => {
+  res.json({
+    plans: PLANS,
+    features: PRO_FEATURES,
+    payout: payout(),
+    freeProductLimit: FREE_PRODUCT_LIMIT,
+  });
+});
+
+router.post('/upgrade', auth, wrap(async (req, res) => {
+  const b = req.body || {};
+  const plan = PLANS[b.plan] ? b.plan : 'monthly';
+  const image = typeof b.image === 'string' ? b.image : '';
+  if (!image) return res.status(400).json({ error: 'ارفع صورة التحويل' });
+  if (!/^data:image\/(png|jpe?g|webp|heic|heif);base64,/i.test(image)) {
+    return res.status(415).json({ error: 'الملف لازم يكون صورة' });
+  }
+  if (image.length > 4000000) return res.status(413).json({ error: 'الصورة كبيرة، جرّب صورة أصغر' });
+  if (isPro(req.seller)) return res.status(409).json({ error: 'حسابك برو بالفعل' });
+  const pending = await UpgradeRequest.findOne({ sellerId: req.seller._id, status: 'pending' });
+  if (pending) return res.status(409).json({ error: 'فيه طلب ترقية مستني المراجعة بالفعل' });
+  const request = await UpgradeRequest.create({
+    sellerId: req.seller._id,
+    plan,
+    price: PLANS[plan].price,
+    note: String(b.note || '').slice(0, 200),
+    image,
+  });
+  res.json({ ok: true, id: request._id, message: 'وصلنا طلبك. هنفعّل برو بعد ما نراجع التحويل.' });
+}));
+
+router.get('/upgrade/mine', auth, wrap(async (req, res) => {
+  const requests = await UpgradeRequest.find({ sellerId: req.seller._id }).sort({ createdAt: -1 }).limit(5);
+  res.json({
+    requests: requests.map((r) => ({ id: r._id, plan: r.plan, price: r.price, status: r.status, createdAt: r.createdAt })),
+    ...publicPlan(req.seller),
+  });
+}));
+
+function adminOnly(req, res, next) {
+  if (!isAdmin(req.seller)) return res.status(403).json({ error: 'الصفحة دي للمالك بس' });
+  next();
+}
+
+router.get('/admin/upgrades', auth, adminOnly, wrap(async (req, res) => {
+  const status = ['pending', 'approved', 'rejected'].includes(req.query.status) ? req.query.status : 'pending';
+  const rows = await UpgradeRequest.find({ status }).sort({ createdAt: 1 }).limit(100);
+  const sellers = await Seller.find({ _id: { $in: rows.map((r) => r.sellerId) } }).select('storeName username email phone plan proUntil');
+  const byId = Object.fromEntries(sellers.map((s) => [String(s._id), s]));
+  res.json({
+    requests: rows.map((r) => ({
+      id: r._id,
+      plan: r.plan,
+      price: r.price,
+      note: r.note,
+      status: r.status,
+      createdAt: r.createdAt,
+      imageUrl: r.image ? `/api/admin/upgrades/${r._id}/image` : '',
+      seller: byId[String(r.sellerId)] || null,
+    })),
+  });
+}));
+
+router.get('/admin/upgrades/:id/image', auth, adminOnly, wrap(async (req, res) => {
+  const r = await UpgradeRequest.findById(req.params.id).select('image');
+  if (!r || !r.image) return res.status(404).end();
+  const m = /^data:([^;]+);base64,(.*)$/s.exec(r.image);
+  if (!m) return res.status(404).end();
+  res.set('Content-Type', m[1]);
+  res.set('Cache-Control', 'private, max-age=60');
+  res.send(Buffer.from(m[2], 'base64'));
+}));
+
+router.post('/admin/upgrades/:id/approve', auth, adminOnly, wrap(async (req, res) => {
+  const r = await UpgradeRequest.findById(req.params.id);
+  if (!r) return res.status(404).json({ error: 'الطلب مش موجود' });
+  if (r.status !== 'pending') return res.status(409).json({ error: 'الطلب اتراجع قبل كده' });
+  const seller = await Seller.findById(r.sellerId);
+  if (!seller) return res.status(404).json({ error: 'البائع مش موجود' });
+  const days = PLANS[r.plan]?.days || 30;
+  const base = isPro(seller) && seller.proUntil ? new Date(seller.proUntil) : new Date();
+  seller.plan = 'pro';
+  seller.proUntil = new Date(base.getTime() + days * 86400000);
+  await seller.save();
+  r.status = 'approved';
+  r.decidedAt = new Date();
+  await r.save();
+  res.json({ ok: true, seller: publicSeller(seller) });
+}));
+
+/* ---------------- assistant ---------------- */
+
+router.post('/chat', wrap(async (req, res) => {
+  const messages = Array.isArray(req.body?.messages) ? req.body.messages : [];
+  const cleaned = messages
+    .filter((m) => m && typeof m.text === 'string' && m.text.trim())
+    .slice(-8)
+    .map((m) => ({ role: m.role === 'assistant' ? 'model' : 'user', text: m.text.trim().slice(0, 1000) }));
+  if (!cleaned.length) return res.status(400).json({ error: 'اكتب سؤالك' });
+  const out = await askAssistant(cleaned, req.ip);
+  res.status(out.status || 200).json(out.body);
+}));
