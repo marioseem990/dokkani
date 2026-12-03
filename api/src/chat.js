@@ -106,3 +106,31 @@ export async function listModels() {
     return { ok: false, error: String(err.message || err).slice(0, 120) };
   }
 }
+
+// admin diagnostics: one real generateContent call, returning Google's own error text
+export async function probeModel(model) {
+  const key = (process.env.GEMINI_API_KEY || process.env.GOOGLE_API_KEY || '').trim();
+  if (!key) return { ok: false, error: 'no_key' };
+  const m = model || MODEL;
+  const url = `https://generativelanguage.googleapis.com/v1beta/models/${m}:generateContent`;
+  try {
+    const res = await fetch(url, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', 'x-goog-api-key': key },
+      body: JSON.stringify({ contents: [{ role: 'user', parts: [{ text: 'قول تمام' }] }] }),
+    });
+    const data = await res.json().catch(() => ({}));
+    return {
+      ok: res.ok,
+      status: res.status,
+      model: m,
+      url_host: 'generativelanguage.googleapis.com',
+      key_len: key.length,
+      key_prefix: key.slice(0, 3),
+      error: data?.error ? { status: data.error.status, message: String(data.error.message || '').slice(0, 300) } : null,
+      text: (data?.candidates?.[0]?.content?.parts || []).map((x) => x.text || '').join('').slice(0, 200),
+    };
+  } catch (err) {
+    return { ok: false, error: String(err.message || err).slice(0, 200) };
+  }
+}

@@ -5,7 +5,7 @@ import { Seller, Product, Order, Message } from './models.js';
 import { normalizePhone, readReply, slugifyUsername, RESERVED } from './utils.js';
 import { sendOrderConfirmation, notifySellerNewOrder, logInbound, sendText, findSellerForWebhook } from './whatsapp.js';
 import { PLANS, PRO_FEATURES, isAdmin, isPro, publicPlan, FREE_PRODUCT_LIMIT, ownerWhatsapp } from './plan.js';
-import { askAssistant, listModels } from './chat.js';
+import { askAssistant, listModels, probeModel } from './chat.js';
 
 const router = express.Router();
 const wrap = (fn) => (req, res) => fn(req, res).catch((err) => {
@@ -471,6 +471,10 @@ router.get('/plan', (req, res) => {
 
 router.get('/admin/assistant/models', auth, adminOnly, wrap(async (req, res) => {
   res.json(await listModels());
+}));
+
+router.get('/admin/assistant/probe', auth, adminOnly, wrap(async (req, res) => {
+  res.json(await probeModel(req.query.model));
 }));
 
 router.get('/admin/sellers', auth, adminOnly, wrap(async (req, res) => {
