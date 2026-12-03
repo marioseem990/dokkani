@@ -12,7 +12,7 @@ const sellerSchema = new Schema(
     bio: { type: String, default: '' },
     shippingFee: { type: Number, default: 50 },
     orderSeq: { type: Number, default: 1000 },
-    whatsappMode: { type: String, enum: ['simulated', 'meta'], default: 'simulated' },
+    whatsappMode: { type: String, enum: ['link', 'simulated', 'meta'], default: 'link' },
     metaPhoneNumberId: { type: String, default: '' },
     metaToken: { type: String, default: '' },
   },
@@ -82,8 +82,10 @@ const messageSchema = new Schema(
     kind: { type: String, default: 'text' },
     provider: { type: String, default: 'simulated' },
     simulated: { type: Boolean, default: true },
-    status: { type: String, default: 'sent' },
+    status: { type: String, default: 'sent' }, // sent | ready (wa.me link waiting) | received | failed
     error: { type: String, default: '' },
+    link: { type: String, default: '' }, // wa.me click-to-send URL
+    sentAt: Date,
   },
   { timestamps: true }
 );

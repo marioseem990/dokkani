@@ -3,6 +3,7 @@ import bcrypt from 'bcryptjs';
 import { connectDb } from './db.js';
 import { Seller, Product, Order, Message } from './models.js';
 import { normalizePhone } from './utils.js';
+import { waLink } from './whatsapp.js';
 
 const PRODUCTS = [
   { title: 'فستان صيفي كتان', image: '/demo/p1.jpg', price: 450, stock: 8, options: ['S', 'M', 'L'], description: 'كتان طبيعي، مناسب للصيف، متوفر ٣ مقاسات.' },
@@ -50,6 +51,7 @@ async function run() {
     bio: 'هدوم وإكسسوارات بنختارها بإيدنا. الشحن لكل المحافظات.',
     shippingFee: 50,
     orderSeq: 1000,
+    whatsappMode: 'link',
   });
   const products = await Product.insertMany(PRODUCTS.map((p) => ({ ...p, sellerId: seller._id })));
   const byTitle = Object.fromEntries(products.map((p) => [p.title, p]));
@@ -75,15 +77,19 @@ async function run() {
       stockRestored: o.status === 'cancelled',
       createdAt: new Date(Date.now() - Math.random() * 3 * 86400000),
     });
+    const confBody = `أهلاً ${order.customerName} 👋\nأوردرك من ${seller.storeName} وصلنا:\nرقم الأوردر #${order.orderNumber}\nالإجمالي ${order.total} ج.م\n\nللتأكيد رد بـ 1\nللإلغاء رد بـ 2`;
     await Message.create({
       sellerId: seller._id,
       orderId: order._id,
       direction: 'out',
       phone: order.customerPhone,
-      body: `أهلاً ${order.customerName} 👋\nأوردرك من ${seller.storeName} وصلنا:\nرقم الأوردر #${order.orderNumber}\nالإجمالي ${order.total} ج.م\n\nللتأكيد رد بـ 1\nللإلغاء رد بـ 2`,
+      body: confBody,
       kind: 'confirmation',
-      provider: 'simulated',
-      simulated: true,
+      provider: 'waleme',
+      simulated: false,
+      status: order.status === 'new' ? 'ready' : 'sent',
+      link: waLink(order.customerPhone, confBody),
+      sentAt: order.status === 'new' ? undefined : new Date(),
     });
     if (['confirmed', 'shipped'].includes(order.status)) {
       await Message.create({

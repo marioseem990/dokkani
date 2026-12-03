@@ -13,7 +13,7 @@ export default function Settings() {
     shippingFee: seller?.shippingFee ?? 50,
   });
   const [wa, setWa] = useState({
-    whatsappMode: seller?.whatsappMode || 'simulated',
+    whatsappMode: seller?.whatsappMode || 'link',
     metaPhoneNumberId: seller?.metaPhoneNumberId || '',
     metaToken: '',
   });
@@ -92,15 +92,23 @@ export default function Settings() {
           <form className="card" onSubmit={saveWa}>
             <div className="card-title">واتساب</div>
             <p className="small muted" style={{ marginBottom: 12 }}>
-              في الوضع التجريبي الرسايل بتتسجل جوه اللوحة وتقدر تجرّب الرد. لما تحط بيانات Meta Cloud API
-              الرسايل تروح للعميل على واتساب فعلاً.
+              الوضع الافتراضي «لينك واتساب»: بنجهّز لك رسالة التأكيد ورسالة الأوردر الجديد، وتلاقي في
+              تفاصيل كل أوردر زرار «افتح واتساب» بيفتح المحادثة والرسالة مكتوبة — تضغط إرسال وخلاص.
+              مجاني، ومن غير أي حساب Meta.
             </p>
             <Field label="الوضع">
               <select className="select" value={wa.whatsappMode} onChange={setW('whatsappMode')}>
+                <option value="link">لينك واتساب (wa.me) — مجاني</option>
                 <option value="simulated">تجريبي (بدون إرسال حقيقي)</option>
                 <option value="meta">Meta Cloud API (إرسال حقيقي)</option>
               </select>
             </Field>
+            {wa.whatsappMode === 'link' ? (
+              <div className="hint-box">
+                كل أوردر جديد بيتجهّز له رسالتين: تأكيد للعميل، وتنبيه ليك. تفتحهم من صفحة الأوردر
+                بضغطة واحدة على واتساب، وتعلّم إنهم اتبعتوا.
+              </div>
+            ) : null}
             {wa.whatsappMode === 'meta' ? (
               <>
                 <Field label="Phone number ID">

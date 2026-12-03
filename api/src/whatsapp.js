@@ -34,7 +34,12 @@ export function sellerPingText(seller, order) {
     .join('\n');
 }
 
-async function logMessage(seller, order, direction, phone, body, kind, provider, simulated, status = 'sent', error = '') {
+export function waLink(phone, body) {
+  const digits = String(normalizePhone(phone) || '').replace(/\D/g, '');
+  return `https://wa.me/${digits}?text=${encodeURIComponent(body)}`;
+}
+
+async function logMessage(seller, order, direction, phone, body, kind, provider, simulated, status = 'sent', error = '', link = '') {
   return Message.create({
     sellerId: seller._id,
     orderId: order?._id,
@@ -46,6 +51,8 @@ async function logMessage(seller, order, direction, phone, body, kind, provider,
     simulated,
     status,
     error,
+    link,
+    sentAt: status === 'sent' ? new Date() : undefined,
   });
 }
 
@@ -64,13 +71,20 @@ async function sendMeta(seller, to, payload) {
 }
 
 /**
- * One interface, two drivers.
+ * One interface, three drivers.
+ *  - link (default): composes the message and a wa.me click-to-send URL, so the seller
+ *    taps once and WhatsApp opens with the text ready. Free, no Meta account, no API.
  *  - simulated: stores the message so the whole loop is demonstrable with no Meta account
  *  - meta: real WhatsApp Cloud API
  */
 export async function sendText(seller, order, to, body, kind) {
   const phone = normalizePhone(to);
   const real = seller.whatsappMode === 'meta' && seller.metaPhoneNumberId && seller.metaToken;
+  if (seller.whatsappMode === 'link') {
+    const link = waLink(phone, body);
+    const m = await logMessage(seller, order, 'out', phone, body, kind, 'waleme', false, 'ready', '', link);
+    return { link, pending: true, messageId: m._id, simulated: false };
+  }
   if (!real) {
     await logMessage(seller, order, 'out', phone, body, kind, 'simulated', true, 'sent');
     return { simulated: true, id: '' };
@@ -89,6 +103,11 @@ export async function sendOrderConfirmation(seller, order) {
   const phone = normalizePhone(order.customerPhone);
   const body = confirmationText(seller, order);
   const real = seller.whatsappMode === 'meta' && seller.metaPhoneNumberId && seller.metaToken;
+  if (seller.whatsappMode === 'link') {
+    const link = waLink(phone, body);
+    const m = await logMessage(seller, order, 'out', phone, body, 'confirmation', 'waleme', false, 'ready', '', link);
+    return { link, pending: true, messageId: m._id, simulated: false };
+  }
   if (!real) {
     await logMessage(seller, order, 'out', phone, body, 'confirmation', 'simulated', true, 'sent');
     return { simulated: true };

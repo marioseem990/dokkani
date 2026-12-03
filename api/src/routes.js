@@ -128,7 +128,7 @@ router.patch('/settings', auth, wrap(async (req, res) => {
   if (b.bio !== undefined) s.bio = String(b.bio).slice(0, 200);
   if (b.phone !== undefined) s.phone = normalizePhone(b.phone);
   if (b.shippingFee !== undefined) s.shippingFee = Math.max(0, Number(b.shippingFee) || 0);
-  if (b.whatsappMode !== undefined && ['simulated', 'meta'].includes(b.whatsappMode)) s.whatsappMode = b.whatsappMode;
+  if (b.whatsappMode !== undefined && ['link', 'simulated', 'meta'].includes(b.whatsappMode)) s.whatsappMode = b.whatsappMode;
   if (b.metaPhoneNumberId !== undefined) s.metaPhoneNumberId = String(b.metaPhoneNumberId).trim();
   if (b.metaToken) s.metaToken = String(b.metaToken).trim();
   if (b.clearMetaToken) s.metaToken = '';
@@ -422,6 +422,15 @@ router.post('/sim/inbound', auth, wrap(async (req, res) => {
   if (!order) return res.status(404).json({ error: 'الأوردر مش موجود' });
   const result = await applyReply(req.seller, order, order.customerPhone, body || '', buttonId || '');
   res.json({ ok: true, ...result });
+}));
+
+router.post('/messages/:id/sent', auth, wrap(async (req, res) => {
+  const m = await Message.findOne({ _id: req.params.id, sellerId: req.seller._id });
+  if (!m) return res.status(404).json({ error: 'الرسالة مش موجودة' });
+  m.status = 'sent';
+  m.sentAt = new Date();
+  await m.save();
+  res.json({ message: m });
 }));
 
 router.get('/orders/:id/messages', auth, wrap(async (req, res) => {

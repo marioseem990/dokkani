@@ -129,6 +129,19 @@ function OrderDrawer({ id, onClose, onChanged }) {
     }
   }
 
+  async function markSent(messageId) {
+    setBusy(true);
+    try {
+      await api(`/messages/${messageId}/sent`, { method: 'POST' });
+      await load();
+      toast('اتعلّمت كمرسلة');
+    } catch (e) {
+      setErr(e.message);
+    } finally {
+      setBusy(false);
+    }
+  }
+
   async function sendReply(text) {
     if (!text.trim()) return;
     setBusy(true);
@@ -209,7 +222,13 @@ function OrderDrawer({ id, onClose, onChanged }) {
             <div className="wa">
               <div className="wa-title">
                 <span>محادثة الواتساب</span>
-                <span className="badge gray">{msgs.some((m) => !m.simulated) ? 'Meta Cloud API' : 'وضع تجريبي'}</span>
+                <span className="badge gray">
+                  {msgs.some((m) => m.provider === 'waleme')
+                    ? 'لينك واتساب (wa.me)'
+                    : msgs.some((m) => m.provider === 'meta')
+                      ? 'Meta Cloud API'
+                      : 'وضع تجريبي'}
+                </span>
               </div>
               {msgs.length === 0 ? <div className="small muted">مفيش رسايل.</div> : null}
               {msgs.map((m) => (
@@ -218,7 +237,18 @@ function OrderDrawer({ id, onClose, onChanged }) {
                   <span className="t">
                     {new Date(m.createdAt).toLocaleTimeString('ar-EG', { hour: '2-digit', minute: '2-digit' })}
                     {m.status === 'failed' ? ' · فشلت' : ''}
+                    {m.status === 'ready' ? ' · جاهزة للإرسال' : ''}
                   </span>
+                  {m.link ? (
+                    <div className="wa-link">
+                      <a className="btn sm" href={m.link} target="_blank" rel="noreferrer">افتح واتساب وأرسل</a>
+                      {m.status === 'ready' ? (
+                        <button className="btn ghost sm" disabled={busy} onClick={() => markSent(m._id)}>علّم كإرسال</button>
+                      ) : (
+                        <span className="badge ok">اتبعتت</span>
+                      )}
+                    </div>
+                  ) : null}
                 </div>
               ))}
               {failed ? <div className="small" style={{ color: 'var(--danger)', marginTop: 4 }}>رسالة فشلت: {failed.error}</div> : null}

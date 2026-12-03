@@ -1,103 +1,194 @@
 import { Link } from 'react-router-dom';
+import { Logo, BRAND_TAGLINE } from '../brand.jsx';
+
+const DEMO_PHOTOS = ['/demo/p1.jpg', '/demo/p2.jpg', '/demo/p3.jpg', '/demo/p4.jpg', '/demo/p5.jpg', '/demo/p6.jpg'];
+
+const STEPS = [
+  {
+    n: '١',
+    title: 'اعمل متجرك',
+    body: 'سجّل في دقيقة، ارفع صور منتجاتك وحط السعر والمقاسات. من غير كود ولا إعدادات.',
+  },
+  {
+    n: '٢',
+    title: 'حط اللينك في البايو',
+    body: 'لينك قصير زي dokkani.com/اسمك تحطه في بايو انستجرام أو فيسبوك، والعميل يفتح المتجر على طول.',
+  },
+  {
+    n: '٣',
+    title: 'استقبل الأوردرات على واتساب',
+    body: 'كل أوردر بيوصلك على واتساب برسالة تأكيد جاهزة، والعميل يأكّد أو يلغي بضغطة.',
+  },
+];
+
+const FREE_FEATURES = [
+  'متجر بلينك واحد خاص بيك',
+  'منتجات بصور وأسعار ومقاسات',
+  'أوردرات على واتساب مع رسالة تأكيد جاهزة',
+  'متابعة الحالة والمخزون من لوحة واحدة',
+  'الدفع عند الاستلام أو انستاباي أو فودافون كاش',
+];
 
 export default function Landing() {
   return (
-    <div className="landing">
-      <div className="container">
-        <div className="nav">
-          <div className="logo">
-            <span className="mark">د</span> دكاني
-          </div>
-          <div style={{ display: 'flex', gap: 8 }}>
+    <div className="lp">
+      <header className="lp-nav">
+        <div className="container lp-nav-in">
+          <Logo size={32} />
+          <nav className="lp-links">
+            <a href="#how">إزاي بيشتغل</a>
+            <a href="#preview">شكل المتجر</a>
+            <a href="#pricing">السعر</a>
+          </nav>
+          <div className="lp-nav-cta">
             <Link className="btn ghost sm" to="/login">دخول</Link>
-            <Link className="btn sm" to="/signup">اعمل متجرك</Link>
+            <Link className="btn sm" to="/signup">ابدأ مجاناً</Link>
           </div>
         </div>
+      </header>
 
-        <section className="hero">
-          <div>
+      <section className="lp-hero">
+        <div className="container lp-hero-in">
+          <div className="lp-hero-copy">
+            <span className="lp-eyebrow">للبائعين على انستجرام وفيسبوك</span>
             <h1>
-              متجرك أونلاين
-              <br />
-              في لينك واحد
+              متجرك كله في <span className="hl">لينك واحد</span>.
             </h1>
-            <p className="lead">
-              بدل ما تبيع في الرسايل ودفتر الأوردرات: اعمل صفحة منتجاتك في دقيقة، حط اللينك في البايو،
-              والأوردرات تيجي لك على واتساب.
+            <p className="lp-lead">
+              اعمل صفحة منتجاتك في دقايق، حط اللينك في البايو، وكل أوردر يوصلك على واتساب
+              برسالة تأكيد جاهزة للإرسال. من غير كارت ومن غير كود.
             </p>
-            <div className="cta">
-              <Link className="btn" to="/signup">اعمل متجرك مجاناً</Link>
-              <Link className="btn ghost" to="/demo">شوف متجر تجريبي</Link>
+            <div className="lp-cta">
+              <Link className="btn lg" to="/signup">ابدأ متجرك مجاناً</Link>
+              <Link className="btn ghost lg" to="/demo">شوف متجر تجريبي</Link>
             </div>
-            <div className="trust">
-              <span>✓ بدون كارت بنك</span>
-              <span>✓ لينك جاهز في دقيقة</span>
-              <span>✓ الأوردرات على واتساب</span>
-            </div>
+            <p className="lp-note">مجاني تماماً في النسخة الأولى · بيشتغل من الموبايل · من غير أي رسوم شهرية</p>
           </div>
 
-          <div className="phone-frame">
-            <div className="screen">
-              <div style={{ background: 'linear-gradient(160deg,#a9502f,#8a3f24)', color: '#fff', padding: '18px 14px' }}>
-                <div style={{ width: 38, height: 38, borderRadius: 12, background: 'rgba(255,255,255,.18)', display: 'grid', placeItems: 'center', fontWeight: 800, marginBottom: 8 }}>ن</div>
-                <div style={{ fontWeight: 800, fontSize: 17 }}>نورا ستايل</div>
-                <div style={{ fontSize: 11.5, opacity: 0.85, marginTop: 3 }}>هدوم وإكسسوارات بنختارها بإيدنا</div>
-              </div>
-              <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 8, padding: 10 }}>
-                {[
-                  ['فستان صيفي كتان', '450 ج.م'],
-                  ['تيشيرت أوفر سايز', '220 ج.م'],
-                  ['حقيبة كتف جلد', '380 ج.م'],
-                  ['إيشارب حرير', '150 ج.م'],
-                ].map(([t, p]) => (
-                  <div key={t} style={{ border: '1px solid var(--line)', borderRadius: 12, overflow: 'hidden' }}>
-                    <div style={{ aspectRatio: '1/1', background: 'linear-gradient(135deg,#f8f0e6,#fdfaf5)' }} />
-                    <div style={{ padding: '7px 8px 9px' }}>
-                      <div style={{ fontSize: 11.5, fontWeight: 700 }}>{t}</div>
-                      <div style={{ fontSize: 12, fontWeight: 800, color: 'var(--brand-dark)' }}>{p}</div>
+          <div className="lp-hero-art" aria-hidden="true">
+            <div className="lp-phone">
+              <div className="lp-phone-screen">
+                <div className="lp-shop-head">
+                  <span className="lp-shop-av">ن</span>
+                  <div className="lp-shop-name">نورا ستايل</div>
+                  <div className="lp-shop-bio">هدوم وإكسسوارات بنختارها بإيدنا</div>
+                </div>
+                <div className="lp-shop-grid">
+                  {DEMO_PHOTOS.slice(0, 4).map((src, i) => (
+                    <div className="lp-shop-card" key={src}>
+                      <img src={src} alt="" loading="lazy" />
+                      <div className="lp-shop-meta">
+                        <span>{['فستان كتان', 'تيشيرت أوفر سايز', 'حقيبة جلد', 'طقم فضة'][i]}</span>
+                        <b>{[450, 220, 380, 290][i]} ج.م</b>
+                      </div>
                     </div>
-                  </div>
-                ))}
+                  ))}
+                </div>
+                <div className="lp-shop-cta">أضف للسلة</div>
               </div>
             </div>
+            <div className="lp-bubble">
+              <span className="lp-bubble-title">واتساب · رسالة التأكيد</span>
+              أهلاً منة الله 👋 أوردرك من نورا ستايل وصلنا: #1001 — 890 ج.م. للتأكيد رد بـ 1
+            </div>
           </div>
-        </section>
-
-        <section className="features">
-          <div className="feature">
-            <div className="ico">🔗</div>
-            <h3>لينك واحد في البايو</h3>
-            <p>صفحة سريعة تفتح من الموبايل، منتجاتك بصورها وأسعارها ومقاساتها، والعميل يطلب من غير حساب.</p>
-          </div>
-          <div className="feature">
-            <div className="ico">💬</div>
-            <h3>أوردرات على واتساب</h3>
-            <p>كل أوردر جديد يوصلك رسالة على واتساب، والعميل يستلم رسالة تأكيد يرد عليها بـ 1 أو 2.</p>
-          </div>
-          <div className="feature">
-            <div className="ico">📦</div>
-            <h3>مخزون وفلوس في مكان واحد</h3>
-            <p>المخزون ينقص لوحده مع كل أوردر، وتشوف المبيعات وطريقة الدفع: كاش عند الاستلام، انستاباي، فودافون كاش.</p>
-          </div>
-        </section>
-
-        <section>
-          <h2 style={{ fontSize: 24, marginBottom: 6 }}>إزاي بيشتغل؟</h2>
-          <p className="muted" style={{ marginBottom: 18 }}>تلات خطوات، مش محتاج مبرمج ولا متجر إلكتروني معقد.</p>
-          <div className="steps">
-            <div className="step"><b>1</b>اعمل حساب باسم متجرك واختار لينكك.</div>
-            <div className="step"><b>2</b>ضيف منتجاتك بصورة وسعر ومقاسات.</div>
-            <div className="step"><b>3</b>حط اللينك في البايو واستقبل الأوردرات.</div>
-          </div>
-        </section>
-
-        <div className="footer">
-          <div className="logo" style={{ fontSize: 16 }}>
-            <span className="mark" style={{ width: 26, height: 26, fontSize: 14, borderRadius: 8 }}>د</span> دكاني
-          </div>
-          <div>اتعمل لمتاجر مصر · الأوردرات على واتساب · بدون عمولة على البيعة</div>
         </div>
-      </div>
+      </section>
+
+      <section className="lp-section" id="how">
+        <div className="container">
+          <div className="lp-section-head">
+            <h2>تلات خطوات، وبس</h2>
+            <p>من غير ما تتعلم أي حاجة جديدة. لو بتعرف ترفع صورة على انستجرام، هتعرف تعمل متجر.</p>
+          </div>
+          <div className="lp-steps">
+            {STEPS.map((s) => (
+              <article className="lp-step" key={s.n}>
+                <span className="lp-step-n">{s.n}</span>
+                <h3>{s.title}</h3>
+                <p>{s.body}</p>
+              </article>
+            ))}
+          </div>
+        </div>
+      </section>
+
+      <section className="lp-section alt" id="preview">
+        <div className="container lp-preview-in">
+          <div className="lp-preview-copy">
+            <h2>شكل المتجر على موبايل العميل</h2>
+            <p>
+              صفحة واحدة، سريعة، عربي من اليمين للشمال، وصور منتجاتك هي البطل. العميل يختار
+              المقاس، يحط اسمه ورقمه وعنوانه، ويأكد الأوردر في أقل من دقيقة.
+            </p>
+            <ul className="lp-ticks">
+              <li>يشتغل على أي موبايل من غير تطبيق</li>
+              <li>العميل يدفع عند الاستلام أو انستاباي أو فودافون كاش</li>
+              <li>المخزون بيقل تلقائياً مع كل أوردر</li>
+            </ul>
+            <Link className="btn ghost" to="/demo">افتح المتجر التجريبي</Link>
+          </div>
+          <div className="lp-preview-grid">
+            {DEMO_PHOTOS.map((src) => (
+              <div className="lp-preview-tile" key={src}>
+                <img src={src} alt="" loading="lazy" />
+              </div>
+            ))}
+          </div>
+        </div>
+      </section>
+
+      <section className="lp-section" id="pricing">
+        <div className="container">
+          <div className="lp-section-head">
+            <h2>السعر</h2>
+            <p>النسخة الأولى مجانية بالكامل. مفيش كارت، مفيش تجربة محددة بأيام.</p>
+          </div>
+          <div className="lp-plans">
+            <article className="lp-plan featured">
+              <div className="lp-plan-tag">متاح دلوقتي</div>
+              <h3>مجاني</h3>
+              <div className="lp-price">0 <span>ج.م / شهر</span></div>
+              <ul className="lp-ticks">
+                {FREE_FEATURES.map((f) => (
+                  <li key={f}>{f}</li>
+                ))}
+              </ul>
+              <Link className="btn block" to="/signup">ابدأ دلوقتي</Link>
+            </article>
+            <article className="lp-plan">
+              <div className="lp-plan-tag soon">قريباً</div>
+              <h3>خطة المحترفين</h3>
+              <div className="lp-price muted-price">قيد التحضير</div>
+              <ul className="lp-ticks muted-ticks">
+                <li>إرسال تلقائي على واتساب من غير ضغطة</li>
+                <li>تقارير مبيعات وأفضل المنتجات</li>
+                <li>أكثر من لينك وأكثر من متجر</li>
+              </ul>
+              <Link className="btn ghost block" to="/signup">سجّل وخلينا نبلغك</Link>
+            </article>
+          </div>
+        </div>
+      </section>
+
+      <section className="lp-final">
+        <div className="container lp-final-in">
+          <h2>جاهز تفتح متجرك؟</h2>
+          <p>دقيقة واحدة وتلاقي لينك متجرك جاهز تحطه في البايو.</p>
+          <Link className="btn lg on-dark" to="/signup">اعمل متجرك مجاناً</Link>
+        </div>
+      </section>
+
+      <footer className="lp-footer">
+        <div className="container lp-footer-in">
+          <Logo size={26} />
+          <span className="small">{BRAND_TAGLINE} — صُنع في مصر</span>
+          <nav className="lp-links small">
+            <Link to="/demo">متجر تجريبي</Link>
+            <Link to="/login">دخول</Link>
+          </nav>
+        </div>
+      </footer>
     </div>
   );
 }

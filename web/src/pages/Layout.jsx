@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react';
 import { NavLink, Outlet, useNavigate } from 'react-router-dom';
 import { api, setToken } from '../api.js';
+import { Logo } from '../brand.jsx';
 
 export default function Layout() {
   const nav = useNavigate();
@@ -27,7 +28,7 @@ export default function Layout() {
     <div className="shell">
       <aside className="side">
         <div className="brand">
-          <span className="mark">د</span> دكاني
+          <Logo size={30} />
         </div>
         <nav>
           <NavLink to="/app" end>📊 <span>نظرة عامة</span></NavLink>
