@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react';
 import { useOutletContext } from 'react-router-dom';
-import { api } from '../api.js';
+import { api, setToken } from '../api.js';
 import { Field, toast } from '../components/ui.jsx';
 
 export default function Settings() {
@@ -68,7 +68,8 @@ export default function Settings() {
     e.preventDefault();
     setErr('');
     try {
-      await api('/auth/2fa/disable', { method: 'POST', body: { code: otp } });
+      const dis = await api('/auth/2fa/disable', { method: 'POST', body: { code: otp } });
+      if (dis.token) setToken(dis.token);
       setTfa({ enabled: false, recoveryLeft: 0 });
       setOtp('');
       setRecovery([]);
@@ -104,7 +105,8 @@ export default function Settings() {
     e.preventDefault();
     setErr(''); setBusy(true);
     try {
-      await api('/settings/password', { method: 'POST', body: pw });
+      const chg = await api('/settings/password', { method: 'POST', body: pw });
+      if (chg.token) setToken(chg.token);
       setPw({ currentPassword: '', newPassword: '' });
       toast('الباسورد اتغيّر');
     } catch (e2) { setErr(e2.message); } finally { setBusy(false); }

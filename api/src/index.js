@@ -23,6 +23,8 @@ app.use(express.json({ limit: '2mb', verify: (req, res, buf) => { req.rawBody = 
 app.use('/api/admin', adminRoutes);
 app.use('/api', routes);
 
+app.use('/api', (req, res) => res.status(404).json({ error: 'not found' }));
+
 const webDir = process.env.WEB_DIR || path.resolve(__dirname, '../../web/dist');
 if (fs.existsSync(path.join(webDir, 'index.html'))) {
   // app screens (React) — declared before static so /demo is not redirected to /demo/
@@ -35,6 +37,14 @@ if (fs.existsSync(path.join(webDir, 'index.html'))) {
 } else {
   app.get('/', (req, res) => res.send('Dokkani API is running. Frontend build not found.'));
 }
+
+// last resort: never leak stack traces or internal messages
+// eslint-disable-next-line no-unused-vars
+app.use((err, req, res, next) => {
+  const status = err.status === 413 ? 413 : err.type === 'entity.parse.failed' ? 400 : 500;
+  if (status === 500) console.error(err);
+  res.status(status).json({ error: status === 413 ? 'payload too large' : status === 400 ? 'bad request' : 'server error' });
+});
 
 const port = process.env.PORT || 4000;
 connectDb()

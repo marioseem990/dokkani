@@ -7,7 +7,7 @@ const jsonOpts = {
   timestamps: true,
   toJSON: {
     transform: (doc, ret) => {
-      delete ret.passwordHash; delete ret.totpSecret; delete ret.recoveryHashes; delete ret.resetCodeHash; delete ret.metaToken; delete ret.totpLastStep;
+      delete ret.passwordHash; delete ret.totpSecret; delete ret.recoveryHashes; delete ret.resetCodeHash; delete ret.metaToken; delete ret.totpLastStep; delete ret.tokenVersion;
       if (ret._id !== undefined) {
         ret.id = String(ret._id);
         delete ret._id;
@@ -38,6 +38,7 @@ const sellerSchema = new Schema(
     totpSecret: { type: String, default: '' },
     totpEnabled: { type: Boolean, default: false },
     totpLastStep: { type: Number, default: 0 },
+    tokenVersion: { type: Number, default: 0 },
     role: { type: String, enum: ['seller', 'admin'], default: 'seller', index: true },
     recoveryHashes: { type: [String], default: [] },
     aiMonth: { type: String, default: '' },

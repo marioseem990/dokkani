@@ -14,9 +14,9 @@ export function limit(key, max, windowMs) {
 }
 
 export function clientIp(req) {
-  const xf = req.headers['x-forwarded-for'];
-  const raw = (Array.isArray(xf) ? xf[0] : xf) || req.ip || 'unknown';
-  return String(raw).split(',')[0].trim();
+  // req.ip honours `trust proxy 1` (the real client as seen by Render's proxy).
+  // The first X-Forwarded-For entry is client-controlled and must never be used.
+  return String(req.ip || req.socket?.remoteAddress || 'unknown');
 }
 
 // Basic hardening headers. No dependency, works behind Render's proxy.
@@ -26,6 +26,20 @@ export function securityHeaders(req, res, next) {
   res.setHeader('Referrer-Policy', 'strict-origin-when-cross-origin');
   res.setHeader('Permissions-Policy', 'geolocation=(), microphone=(), camera=()');
   res.setHeader('Cross-Origin-Opener-Policy', 'same-origin');
+  res.setHeader('Cross-Origin-Resource-Policy', 'same-site');
+  res.setHeader('X-Permitted-Cross-Domain-Policies', 'none');
+  res.setHeader('Content-Security-Policy', [
+    "default-src 'self'",
+    "script-src 'self'",
+    "style-src 'self' 'unsafe-inline' https://fonts.googleapis.com",
+    "font-src 'self' https://fonts.gstatic.com data:",
+    "img-src 'self' data: https:",
+    "connect-src 'self'",
+    "object-src 'none'",
+    "base-uri 'self'",
+    "form-action 'self'",
+    "frame-ancestors 'self'",
+  ].join('; '));
   if (req.secure) res.setHeader('Strict-Transport-Security', 'max-age=31536000; includeSubDomains');
   next();
 }

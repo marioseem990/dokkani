@@ -28,7 +28,9 @@ const secret = () => {
   }
   return devSecret;
 };
-const sign = (seller) => jwt.sign({ id: String(seller._id) }, secret(), { expiresIn: '30d' });
+const sign = (seller) => jwt.sign({ id: String(seller._id), ver: seller.tokenVersion || 0 }, secret(), { expiresIn: '30d', algorithm: 'HS256' });
+const escapeRegex = (v) => String(v).replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+const bumpSessions = (seller) => { seller.tokenVersion = (seller.tokenVersion || 0) + 1; };
 
 export { secret as jwtSecret };
 export function publicSeller(s) {
@@ -72,10 +74,11 @@ async function auth(req, res, next) {
   const token = header.startsWith('Bearer ') ? header.slice(7) : '';
   if (!token) return res.status(401).json({ error: 'محتاج تسجيل الدخول' });
   try {
-    const payload = jwt.verify(token, secret());
+    const payload = jwt.verify(token, secret(), { algorithms: ['HS256'] });
     if (payload.scope) return res.status(401).json({ error: 'الجلسة انتهت، سجّل الدخول تاني' });
     const seller = await Seller.findById(payload.id);
     if (!seller) return res.status(401).json({ error: 'الحساب مش موجود' });
+    if ((payload.ver || 0) !== (seller.tokenVersion || 0)) return res.status(401).json({ error: 'الجلسة انتهت، سجّل الدخول تاني' });
     if (seller.role === 'admin') return res.status(403).json({ error: 'الحساب ده مش حساب متجر' });
     req.seller = seller;
     next();
@@ -89,8 +92,9 @@ async function optionalAuth(req, res, next) {
   const token = header.startsWith('Bearer ') ? header.slice(7) : '';
   if (!token) return next();
   try {
-    const payload = jwt.verify(token, secret());
-    req.seller = payload.scope ? null : await Seller.findOne({ _id: payload.id, role: { $ne: 'admin' } });
+    const payload = jwt.verify(token, secret(), { algorithms: ['HS256'] });
+    const found = payload.scope ? null : await Seller.findOne({ _id: payload.id, role: { $ne: 'admin' } });
+    req.seller = found && (payload.ver || 0) === (found.tokenVersion || 0) ? found : null;
   } catch {
     req.seller = null;
   }
@@ -166,7 +170,7 @@ router.post('/auth/signup', wrap(async (req, res) => {
   }
   const { storeName, username, email, password, phone, bio } = req.body || {};
   if (!storeName || !username || !email || !password) return res.status(400).json({ error: 'كل الحقول مطلوبة' });
-  if (String(password).length < 6) return res.status(400).json({ error: 'الباسورد 6 حروف على الأقل' });
+  if (String(password).length < 8 || String(password).length > 200) return res.status(400).json({ error: 'الباسورد 8 حروف على الأقل' });
   const uname = slugifyUsername(username);
   if (uname.length < 3) return res.status(400).json({ error: 'اللينك لازم يكون 3 حروف على الأقل وبالإنجليزي' });
   if (RESERVED.has(uname)) return res.status(400).json({ error: 'الاسم ده محجوز، اختار غيره' });
@@ -198,7 +202,7 @@ router.post('/auth/forgot', wrap(async (req, res) => {
   }
   const seller = await Seller.findOne({ email, role: { $ne: 'admin' } });
   if (seller) {
-    const code = String(Math.floor(100000 + Math.random() * 900000));
+    const code = String(crypto.randomInt(100000, 1000000));
     seller.resetCodeHash = await bcrypt.hash(code, 10);
     seller.resetCodeExpires = new Date(Date.now() + 15 * 60 * 1000);
     seller.resetAttempts = 0;
@@ -212,7 +216,7 @@ router.post('/auth/reset', wrap(async (req, res) => {
   const email = String(req.body?.email || '').toLowerCase().trim();
   const code = String(req.body?.code || '').trim();
   const password = String(req.body?.password || '');
-  if (password.length < 6) return res.status(400).json({ error: 'الباسورد الجديد 6 حروف على الأقل' });
+  if (password.length < 8 || password.length > 200) return res.status(400).json({ error: 'الباسورد الجديد 8 حروف على الأقل' });
   if (!/^\d{6}$/.test(code)) return res.status(400).json({ error: 'الكود 6 أرقام' });
   const key = `reset:${clientIp(req)}:${email}`;
   if (limit(key, 10, 15 * 60 * 1000)) return res.status(429).json({ error: 'محاولات كتير، استنى شوية' });
@@ -237,6 +241,7 @@ router.post('/auth/reset', wrap(async (req, res) => {
     return res.status(400).json({ error: 'الكود غلط أو انتهت صلاحيته' });
   }
   seller.passwordHash = await bcrypt.hash(password, 10);
+  bumpSessions(seller);
   seller.resetCodeHash = '';
   seller.resetCodeExpires = undefined;
   seller.resetAttempts = 0;
@@ -252,6 +257,10 @@ router.post('/auth/login', wrap(async (req, res) => {
   const { email, password, code, recoveryCode } = req.body || {};
   const key = `login:${clientIp(req)}:${String(email || '').toLowerCase().trim()}`;
   if (limit(key, 12, 15 * 60 * 1000)) {
+    return res.status(429).json({ error: 'محاولات دخول كتير. استنى ربع ساعة وجرّب تاني.' });
+  }
+  // per-account cap across all IPs (slows distributed guessing, incl. 2FA codes)
+  if (limit(`login-acct:${String(email || '').toLowerCase().trim()}`, 30, 15 * 60 * 1000)) {
     return res.status(429).json({ error: 'محاولات دخول كتير. استنى ربع ساعة وجرّب تاني.' });
   }
   const seller = await Seller.findOne({ email: String(email || '').toLowerCase().trim(), role: { $ne: 'admin' } });
@@ -299,6 +308,7 @@ router.get('/auth/2fa', auth, wrap(async (req, res) => {
 
 router.post('/auth/2fa/setup', auth, wrap(async (req, res) => {
   const s = req.seller;
+  if (s.totpEnabled) return res.status(400).json({ error: 'المصادقة الثنائية مفعّلة. اقفلها الأول بالكود لو عايز تعيد الإعداد.' });
   const secretValue = newSecret();
   s.totpSecret = secretValue;
   s.totpEnabled = false;
@@ -341,9 +351,10 @@ router.post('/auth/2fa/disable', auth, wrap(async (req, res) => {
   s.totpEnabled = false;
   s.totpSecret = '';
   s.recoveryHashes = [];
+  bumpSessions(s);
   await s.save();
   console.log(`2fa disabled seller=${s.username}`);
-  res.json({ ok: true });
+  res.json({ ok: true, token: sign(s) });
 }));
 
 router.get('/me', auth, wrap(async (req, res) => {
@@ -408,12 +419,14 @@ router.patch('/settings', auth, wrap(async (req, res) => {
 
 router.post('/settings/password', auth, wrap(async (req, res) => {
   const { currentPassword, newPassword } = req.body || {};
-  if (String(newPassword || '').length < 6) return res.status(400).json({ error: 'الباسورد الجديد 6 حروف على الأقل' });
+  if (String(newPassword || '').length < 8 || String(newPassword).length > 200) return res.status(400).json({ error: 'الباسورد الجديد 8 حروف على الأقل' });
   const ok = await bcrypt.compare(String(currentPassword || ''), req.seller.passwordHash);
   if (!ok) return res.status(401).json({ error: 'الباسورد الحالي غلط' });
   req.seller.passwordHash = await bcrypt.hash(String(newPassword), 10);
+  bumpSessions(req.seller);
   await req.seller.save();
-  res.json({ ok: true });
+  // keep the current device signed in, kill every other session
+  res.json({ ok: true, token: sign(req.seller) });
 }));
 
 /* ---------------- products ---------------- */
@@ -433,6 +446,7 @@ router.post('/products', auth, wrap(async (req, res) => {
   const b = req.body || {};
   if (!b.title || b.price === undefined) return res.status(400).json({ error: 'اسم المنتج والسعر مطلوبين' });
   const image = typeof b.image === 'string' ? b.image : '';
+  if (image && !/^(data:image\/(png|jpeg|webp|gif);base64,|https:\/\/)/i.test(image)) return res.status(400).json({ error: 'نوع الصورة غير مدعوم' });
   if (image && image.length > 900000) return res.status(413).json({ error: 'الصورة كبيرة، جرّب صورة أصغر' });
   const product = await Product.create({
     sellerId: req.seller._id,
@@ -448,6 +462,7 @@ router.post('/products', auth, wrap(async (req, res) => {
 }));
 
 router.patch('/products/:id', auth, wrap(async (req, res) => {
+  if (!/^[a-f0-9]{24}$/i.test(req.params.id)) return res.status(404).json({ error: 'مش موجود' });
   const p = await Product.findOne({ _id: req.params.id, sellerId: req.seller._id });
   if (!p) return res.status(404).json({ error: 'المنتج مش موجود' });
   const b = req.body || {};
@@ -459,6 +474,7 @@ router.patch('/products/:id', auth, wrap(async (req, res) => {
   if (b.active !== undefined) p.active = Boolean(b.active);
   if (b.image !== undefined) {
     if (typeof b.image === 'string' && b.image.length > 900000) return res.status(413).json({ error: 'الصورة كبيرة، جرّب صورة أصغر' });
+    if (typeof b.image === 'string' && b.image && !/^(data:image\/(png|jpeg|webp|gif);base64,|https:\/\/)/i.test(b.image)) return res.status(400).json({ error: 'نوع الصورة غير مدعوم' });
     p.image = typeof b.image === 'string' ? b.image : '';
   }
   await p.save();
@@ -471,13 +487,18 @@ router.delete('/products/:id', auth, wrap(async (req, res) => {
 }));
 
 router.get('/img/:id', wrap(async (req, res) => {
+  if (!/^[a-f0-9]{24}$/i.test(req.params.id)) return res.status(404).end();
   const p = await Product.findById(req.params.id).select('image updatedAt');
   if (!p || !p.image) return res.status(404).end();
-  if (p.image.startsWith('http')) return res.redirect(p.image);
+  if (/^https?:\/\//i.test(p.image)) return res.redirect(p.image);
   const m = /^data:([^;]+);base64,(.*)$/s.exec(p.image);
   if (!m) return res.status(404).end();
+  const type = String(m[1]).toLowerCase();
+  if (!['image/png', 'image/jpeg', 'image/webp', 'image/gif'].includes(type)) return res.status(404).end();
   const buf = Buffer.from(m[2], 'base64');
-  res.set('Content-Type', m[1]);
+  res.set('Content-Type', type);
+  res.set('X-Content-Type-Options', 'nosniff');
+  res.set('Content-Security-Policy', "default-src 'none'; sandbox");
   res.set('Cache-Control', 'public, max-age=86400');
   res.send(buf);
 }));
@@ -496,7 +517,7 @@ async function restoreStock(order) {
 }
 
 export async function createOrder(seller, payload) {
-  const items = Array.isArray(payload.items) ? payload.items : [];
+  const items = Array.isArray(payload.items) ? payload.items.slice(0, 30) : [];
   if (!items.length) throw Object.assign(new Error('السلة فاضية'), { status: 400 });
   if (!payload.customerName || !payload.customerPhone) throw Object.assign(new Error('الاسم ورقم الموبايل مطلوبين'), { status: 400 });
 
@@ -504,7 +525,8 @@ export async function createOrder(seller, payload) {
   const taken = [];
   for (const raw of items) {
     const qty = Math.max(1, Math.min(99, parseInt(raw.qty, 10) || 1));
-    const p = await Product.findOne({ _id: raw.productId, sellerId: seller._id, active: true });
+    if (!raw || !/^[a-f0-9]{24}$/i.test(String(raw.productId || ''))) throw Object.assign(new Error('منتج مش متاح'), { status: 400 });
+    const p = await Product.findOne({ _id: String(raw.productId), sellerId: seller._id, active: true });
     if (!p) throw Object.assign(new Error('منتج مش متاح'), { status: 400 });
     const updated = await Product.findOneAndUpdate({ _id: p._id, stock: { $gte: qty } }, { $inc: { stock: -qty } }, { new: true });
     if (!updated) {
@@ -557,10 +579,10 @@ router.get('/orders', auth, wrap(async (req, res) => {
   const filter = { sellerId: req.seller._id };
   if (req.query.status && STATUSES.includes(req.query.status)) filter.status = req.query.status;
   if (req.query.q) {
-    const q = String(req.query.q).trim();
+    const q = String(req.query.q).trim().slice(0, 60);
     filter.$or = [
-      { customerName: new RegExp(q, 'i') },
-      { customerPhone: new RegExp(q, 'i') },
+      { customerName: new RegExp(escapeRegex(q), 'i') },
+      { customerPhone: new RegExp(escapeRegex(q), 'i') },
       ...(Number(q) ? [{ orderNumber: Number(q) }] : []),
     ];
   }
@@ -569,6 +591,7 @@ router.get('/orders', auth, wrap(async (req, res) => {
 }));
 
 router.get('/orders/:id', auth, wrap(async (req, res) => {
+  if (!/^[a-f0-9]{24}$/i.test(req.params.id)) return res.status(404).json({ error: 'مش موجود' });
   const order = await Order.findOne({ _id: req.params.id, sellerId: req.seller._id });
   if (!order) return res.status(404).json({ error: 'الأوردر مش موجود' });
   const messages = await Message.find({ orderId: order._id }).sort({ createdAt: 1 });
@@ -576,6 +599,7 @@ router.get('/orders/:id', auth, wrap(async (req, res) => {
 }));
 
 router.post('/orders/:id/status', auth, wrap(async (req, res) => {
+  if (!/^[a-f0-9]{24}$/i.test(req.params.id)) return res.status(404).json({ error: 'مش موجود' });
   const order = await Order.findOne({ _id: req.params.id, sellerId: req.seller._id });
   if (!order) return res.status(404).json({ error: 'الأوردر مش موجود' });
   const status = req.body?.status;
@@ -591,6 +615,7 @@ router.post('/orders/:id/status', auth, wrap(async (req, res) => {
 }));
 
 router.post('/orders/:id/resend', auth, wrap(async (req, res) => {
+  if (!/^[a-f0-9]{24}$/i.test(req.params.id)) return res.status(404).json({ error: 'مش موجود' });
   const order = await Order.findOne({ _id: req.params.id, sellerId: req.seller._id });
   if (!order) return res.status(404).json({ error: 'الأوردر مش موجود' });
   const result = await sendOrderConfirmation(req.seller, order);
@@ -635,7 +660,7 @@ router.post('/public/:username/orders', wrap(async (req, res) => {
 router.get('/whatsapp/webhook', (req, res) => {
   const mode = req.query['hub.mode'];
   const token = req.query['hub.verify_token'];
-  if (mode === 'subscribe' && token === (process.env.WA_VERIFY_TOKEN || 'dokkani-verify')) {
+  if (mode === 'subscribe' && process.env.WA_VERIFY_TOKEN && token === process.env.WA_VERIFY_TOKEN) {
     return res.send(req.query['hub.challenge']);
   }
   res.sendStatus(403);
@@ -663,7 +688,9 @@ async function applyReply(seller, order, fromPhone, body, buttonId) {
 
 router.post('/whatsapp/webhook', wrap(async (req, res) => {
   const appSecret = process.env.META_APP_SECRET;
-  if (appSecret) {
+  // fail closed: without the app secret nobody can prove a webhook call is really from Meta
+  if (!appSecret) return res.sendStatus(403);
+  {
     const sig = String(req.headers['x-hub-signature-256'] || '');
     const raw = req.rawBody ? req.rawBody : Buffer.from(JSON.stringify(req.body || {}));
     const mine = 'sha256=' + crypto.createHmac('sha256', appSecret).update(raw).digest('hex');
@@ -925,7 +952,9 @@ router.get('/stats', auth, wrap(async (req, res) => {
 }));
 
 function csvCell(value) {
-  const s = String(value === undefined || value === null ? '' : value);
+  let s = String(value === undefined || value === null ? '' : value);
+  // neutralise spreadsheet formulas (=, +, -, @, tab, CR) coming from customer-supplied text
+  if (/^[=+\-@\t\r]/.test(s) && typeof value !== 'number') s = "'" + s;
   return /[",\n\r]/.test(s) ? `"${s.replace(/"/g, '""')}"` : s;
 }
 
@@ -977,7 +1006,8 @@ function invoiceHtml({ storeName, username, rows, totals }) {
   const esc = (v) => String(v === undefined || v === null ? '' : v)
     .replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
   const head = ['رقم الأوردر', 'التاريخ', 'الحالة', 'العميل', 'الموبايل', 'المحافظة', 'العنوان', 'المنتجات', 'الكمية', 'الشحن', 'الإجمالي', 'الدفع'];
-  const body = rows.map((r) => `<tr>${r.map((c) => `<td>${esc(c)}</td>`).join('')}</tr>`).join('\n');
+  const safe = (c) => (typeof c === 'string' && /^[=+\-@\t\r]/.test(c) ? "'" + c : c);
+  const body = rows.map((r) => `<tr>${r.map((c) => `<td>${esc(safe(c))}</td>`).join('')}</tr>`).join('\n');
   const today = new Date().toLocaleDateString('ar-EG', { timeZone: 'Africa/Cairo' });
   return `<!DOCTYPE html>
 <html dir="rtl" lang="ar"><head><meta charset="utf-8"><title>أوردرات ${esc(storeName)} — دكاني</title>
@@ -1139,13 +1169,15 @@ function backupKeyOk(value) {
 
 router.get('/cron/backup', wrap(async (req, res) => {
   if (!process.env.BACKUP_KEY) return res.status(503).json({ error: 'مفتاح النسخ الاحتياطي مش متظبط' });
-  if (!backupKeyOk(req.query.key)) return res.status(403).json({ error: 'forbidden' });
+  if (limit(`backup:${clientIp(req)}`, 10, 15 * 60 * 1000)) return res.status(429).json({ error: 'too many requests' });
+  if (!backupKeyOk(req.headers['x-backup-key'] || req.query.key)) return res.status(403).json({ error: 'forbidden' });
   const record = await runBackup('cron');
   res.status(record.ok ? 200 : 500).json(record);
 }));
 
 router.get('/cron/backup/status', wrap(async (req, res) => {
-  if (!backupKeyOk(req.query.key)) return res.status(403).json({ error: 'forbidden' });
+  if (limit(`backup:${clientIp(req)}`, 10, 15 * 60 * 1000)) return res.status(429).json({ error: 'too many requests' });
+  if (!backupKeyOk(req.headers['x-backup-key'] || req.query.key)) return res.status(403).json({ error: 'forbidden' });
   const last = await lastBackup();
   res.json({ last: last ? { takenAt: last.takenAt, bytes: last.bytes, filename: last.filename, reason: last.reason } : null });
 }));

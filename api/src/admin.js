@@ -39,7 +39,7 @@ async function audit(req, action, extra = {}) {
   }
 }
 
-const sign = (admin, scope, expiresIn) => jwt.sign({ id: String(admin._id), scope }, jwtSecret(), { expiresIn });
+const sign = (admin, scope, expiresIn) => jwt.sign({ id: String(admin._id), scope }, jwtSecret(), { expiresIn, algorithm: 'HS256' });
 
 // Match a TOTP code and return the time step it matched, or 0. Steps already used are refused (replay protection).
 function matchStep(secret, code, lastStep) {
@@ -65,7 +65,7 @@ function requireScope(scope) {
     const token = header.startsWith('Bearer ') ? header.slice(7) : '';
     if (!token) return res.status(401).json({ error: 'unauthorized' });
     try {
-      const p = jwt.verify(token, jwtSecret());
+      const p = jwt.verify(token, jwtSecret(), { algorithms: ['HS256'] });
       if (p.scope !== scope) return res.status(401).json({ error: 'unauthorized' });
       const admin = await Seller.findOne({ _id: p.id, role: 'admin' });
       if (!admin) return res.status(401).json({ error: 'unauthorized' });
