@@ -2,6 +2,7 @@ import { useEffect, useState } from 'react';
 import { NavLink, Outlet, useNavigate } from 'react-router-dom';
 import { api, setToken } from '../api.js';
 import { Logo } from '../brand.jsx';
+import { IconChart, IconReceipt, IconBag, IconSettings, IconKey, IconSparkle } from '../icons.jsx';
 
 export default function Layout() {
   const nav = useNavigate();
@@ -31,11 +32,12 @@ export default function Layout() {
           <Logo size={48} />
         </div>
         <nav>
-          <NavLink to="/app" end>📊 <span>نظرة عامة</span></NavLink>
-          <NavLink to="/app/orders">🧾 <span>الأوردرات</span></NavLink>
-          <NavLink to="/app/products">🛍️ <span>المنتجات</span></NavLink>
-          <NavLink to="/app/settings">⚙️ <span>الإعدادات</span></NavLink>
-          {seller?.isAdmin ? <NavLink to="/app/admin">🔑 <span>الخطط</span></NavLink> : null}
+          <NavLink to="/app" end><IconChart /> <span>نظرة عامة</span></NavLink>
+          <NavLink to="/app/orders"><IconReceipt /> <span>الأوردرات</span></NavLink>
+          <NavLink to="/app/products"><IconBag /> <span>المنتجات</span></NavLink>
+          <NavLink to="/app/ads"><IconSparkle /> <span>إعلاني</span></NavLink>
+          <NavLink to="/app/settings"><IconSettings /> <span>الإعدادات</span></NavLink>
+          {seller?.isAdmin ? <NavLink to="/app/admin"><IconKey /> <span>الخطط</span></NavLink> : null}
         </nav>
         <div className="store">
           {seller ? (

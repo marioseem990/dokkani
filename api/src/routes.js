@@ -5,7 +5,7 @@ import { Seller, Product, Order, Message } from './models.js';
 import { normalizePhone, readReply, slugifyUsername, RESERVED } from './utils.js';
 import { sendOrderConfirmation, notifySellerNewOrder, logInbound, sendText, findSellerForWebhook } from './whatsapp.js';
 import { PLANS, PRO_FEATURES, isAdmin, isPro, publicPlan, FREE_PRODUCT_LIMIT, ownerWhatsapp } from './plan.js';
-import { askAssistant, listModels, probeModel } from './chat.js';
+import { askAssistant, listModels, probeModel, writePost } from './chat.js';
 
 const router = express.Router();
 const wrap = (fn) => (req, res) => fn(req, res).catch((err) => {
@@ -457,6 +457,38 @@ router.get('/orders/:id/messages', auth, wrap(async (req, res) => {
 router.get('/health', (req, res) => res.json({ ok: true, mode: 'dokkani', time: new Date().toISOString() }));
 
 export default router;
+
+/* ---------------- إعلاني: AI post writer ---------------- */
+
+const adHits = new Map();
+function adLimited(id) {
+  const now = Date.now();
+  const arr = (adHits.get(String(id)) || []).filter((t) => now - t < 3600000);
+  if (arr.length >= 30) {
+    adHits.set(String(id), arr);
+    return true;
+  }
+  arr.push(now);
+  adHits.set(String(id), arr);
+  if (adHits.size > 5000) adHits.clear();
+  return false;
+}
+
+router.post('/ads', auth, wrap(async (req, res) => {
+  const b = req.body || {};
+  const product = String(b.product || '').trim().slice(0, 120);
+  if (product.length < 2) return res.status(400).json({ error: 'اكتب اسم المنتج الأول' });
+  if (adLimited(req.seller._id)) return res.status(429).json({ error: 'كتبت نصوص كتير في وقت قصير، جرّب بعد شوية' });
+  const r = await writePost({
+    product,
+    price: String(b.price || '').trim().slice(0, 12),
+    offer: String(b.offer || '').trim().slice(0, 120),
+    tone: String(b.tone || 'ودّي').slice(0, 20),
+    kind: String(b.kind || 'بوست').slice(0, 30),
+    storeName: req.seller.storeName,
+  });
+  res.status(r.status).json(r.body);
+}));
 
 /* ---------------- plans, upgrade requests, admin ---------------- */
 

@@ -134,3 +134,47 @@ export async function probeModel(model) {
     return { ok: false, error: String(err.message || err).slice(0, 200) };
   }
 }
+
+const AD_SYSTEM = `انت كاتب محتوى مصري شاطر بتكتب لبيزنس صغير على انستجرام وفيسبوك.
+اكتب بالعامية المصرية، جمل قصيرة، ومن غير مبالغات كدابة.
+قواعد صارمة:
+- استخدم بس المعلومات اللي جتلك. متخترعش أسعار ولا مواصفات ولا عروض.
+- لو السعر مش موجود، متذكرش سعر خالص.
+- لو النوع بوست: ٣ ل ٥ سطور قصيرة + سطر دعوة للطلب + ٥ ل ٨ هاشتاجات على سطر لوحده.
+- لو النوع سكريبت ريل: اكتب مشاهد بالترتيب (المشهد / اللي يظهر على الشاشة / اللي يتقال)، مدة ٢٠ ثانية تقريبًا، وبعده كابشن قصير وهاشتاجات.
+- لو النوع ستوري: سطرين أو تلاتة قصار جدًا + سؤال للعميل.
+- الدعوة للطلب تكون على الواتساب أو الرسائل، من غير ما تدّعي إن فيه دفع أونلاين.
+- مفيش رموز غريبة ولا إيموجي أكتر من اتنين.`;
+
+export async function writePost(input) {
+  const key = (process.env.GEMINI_API_KEY || process.env.GOOGLE_API_KEY || '').trim();
+  if (!key) return { status: 503, body: { error: 'المساعد مش مفعّل على السيرفر دلوقتي' } };
+  const lines = [`اسم المتجر: ${input.storeName || 'متجر'}`, `المنتج: ${input.product}`];
+  if (input.price) lines.push(`السعر: ${input.price} جنيه`);
+  if (input.offer) lines.push(`عرض: ${input.offer}`);
+  lines.push(`النوع المطلوب: ${input.kind || 'بوست'}`);
+  lines.push(`النبرة: ${input.tone || 'ودّي'}`);
+  const userText = lines.join('\n');
+  const models = [...new Set([MODEL, ...FALLBACK_MODELS])];
+  for (const model of models) {
+    const res = await fetch(`${API}/${model}:generateContent`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', 'x-goog-api-key': key },
+      body: JSON.stringify({
+        systemInstruction: { parts: [{ text: AD_SYSTEM }] },
+        contents: [{ role: 'user', parts: [{ text: userText }] }],
+        generationConfig: { temperature: 0.85, maxOutputTokens: 700, topP: 0.95 },
+      }),
+    });
+    const data = await res.json().catch(() => ({}));
+    if (!res.ok) {
+      console.error('ads upstream error', model, res.status, data?.error?.status || '');
+      if (res.status === 404) continue;
+      return { status: 502, body: { error: 'حصلت مشكلة مؤقتة في الكتابة، جرّب تاني' } };
+    }
+    const text = (data?.candidates?.[0]?.content?.parts || []).map((x) => x.text || '').join('').trim();
+    if (!text) return { status: 502, body: { error: 'مقدرتش أكتب النص، جرّب تاني' } };
+    return { status: 200, body: { text } };
+  }
+  return { status: 502, body: { error: 'حصلت مشكلة مؤقتة في الكتابة، جرّب تاني' } };
+}

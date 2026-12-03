@@ -133,6 +133,7 @@ input, select, textarea { font-family: inherit; font-size: 15px; }
 .side nav a:hover { background: #f4f0fd; }
 .side nav a.active { background: var(--brand-soft); color: var(--brand-dark); }
 .side nav a .ic { width: 18px; text-align: center; }
+.side nav a svg { flex: 0 0 auto; }
 .side .store { margin-top: auto; border-top: 1px solid var(--line); padding-top: 12px; font-size: 13px; }
 .side .store .name { font-weight: 700; }
 .side .store a { color: var(--brand); word-break: break-all; direction: ltr; display: block; text-align: right; }
@@ -548,3 +549,12 @@ tbody tr:last-child td { border-bottom: 0; }
   .chat-fab { inset-inline-start: 12px; bottom: 12px; }
 }
 .powered { font-weight: 800; color: var(--brand-dark); }
+
+/* إعلاني */
+.ads-grid { display: grid; grid-template-columns: 1fr; gap: 14px; }
+@media (min-width: 900px) { .ads-grid { grid-template-columns: 380px minmax(0, 1fr); align-items: start; } }
+.ads-out-head { display: flex; align-items: center; justify-content: space-between; gap: 10px; margin-bottom: 10px; }
+.ads-out { white-space: pre-wrap; font-family: inherit; font-size: 14.5px; line-height: 1.85; margin: 0 0 10px; background: #faf7ff; border: 1px solid var(--line); border-radius: 12px; padding: 14px; }
+.chips { display: flex; flex-wrap: wrap; gap: 8px; }
+.chipbtn { border: 1px solid var(--line); background: #fff; color: #241a3f; font: inherit; font-size: 13px; font-weight: 700; padding: 8px 12px; border-radius: 10px; cursor: pointer; }
+.chipbtn.on { background: var(--brand-soft); border-color: var(--brand); color: var(--brand-dark); }
