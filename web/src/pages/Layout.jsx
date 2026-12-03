@@ -40,8 +40,8 @@ export default function Layout() {
           {seller ? (
             <>
               <div className="name">{seller.storeName}</div>
-              <a href={`/${seller.username}`} target="_blank" rel="noreferrer">
-                /{seller.username} ↗
+              <a href={`/s/${seller.username}`} target="_blank" rel="noreferrer">
+                /s/{seller.username} ↗
               </a>
               <button className="btn ghost sm" style={{ marginTop: 10, width: '100%' }} onClick={logout}>
                 خروج

@@ -13,7 +13,7 @@ export default function Overview() {
     api('/orders').then((d) => setOrders(d.orders.slice(0, 5))).catch(() => {});
   }, []);
 
-  const link = seller ? `${window.location.origin}/${seller.username}` : '';
+  const link = seller ? `${window.location.origin}/s/${seller.username}` : '';
 
   return (
     <>
@@ -83,7 +83,7 @@ export default function Overview() {
               <input className="input" readOnly value={link} />
               <button className="btn sm" onClick={() => copyText(link)}>نسخ</button>
             </div>
-            <a className="btn ghost block sm" style={{ marginTop: 10 }} href={`/${seller?.username || ''}`} target="_blank" rel="noreferrer">
+            <a className="btn ghost block sm" style={{ marginTop: 10 }} href={`/s/${seller?.username || ''}`} target="_blank" rel="noreferrer">
               افتح المتجر ↗
             </a>
           </div>

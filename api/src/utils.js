@@ -40,4 +40,4 @@ export function slugifyUsername(raw) {
     .slice(0, 24);
 }
 
-export const RESERVED = new Set(['app', 'api', 'login', 'signup', 'admin', 'www', 'help', 'terms', 'privacy', 'assets', 'img', 'static']);
+export const RESERVED = new Set(['app', 'api', 'login', 'signup', 'admin', 'www', 'help', 'terms', 'privacy', 'assets', 'img', 'static', 'home', 's', 'manifest.webmanifest', 'favicon.ico']);

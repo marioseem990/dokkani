@@ -71,7 +71,7 @@ export default function Settings() {
           <Field label="اسم المتجر">
             <input className="input" value={form.storeName} onChange={set('storeName')} required />
           </Field>
-          <Field label="لينك المتجر" hint={`لينكك الحالي: /${seller?.username || ''}`}>
+          <Field label="لينك المتجر" hint={`لينكك الحالي: /s/${seller?.username || ''}`}>
             <input className="input" value={form.username} onChange={set('username')} dir="ltr" />
           </Field>
           <Field label="نبذة عن المتجر">
