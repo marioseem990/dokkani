@@ -36,14 +36,14 @@ cd web && npm install && npm run dev
 ## النسخ الاحتياطي
 
 كل يوم (أول طلب بعد ما تعدّي ٢٣ ساعة، أو نداء خارجي على `/api/cron/backup?key=$BACKUP_KEY`)
-بيتعمل dump مضغوط لكل الجداول ويتبعت مرفق على إيميل صاحب المشروع من ريلاي Apps Script.
-النسخة بتتحفظ في الإنبوكس الخاص بس (مش لينك عام). سجل النسخ في collection اسمه `backups`.
+بيتعمل dump مضغوط ومشفّر (AES-256-GCM بمفتاح `BACKUP_KEY`) لكل الجداول ويتبعت مرفق على إيميل صاحب المشروع من ريلاي Apps Script.
+من غير `BACKUP_KEY` الملف مش هيتفتح، وبدون المفتاح على السيرفر مفيش نسخة بتتبعت أصلاً. النسخة بتتحفظ في الإنبوكس الخاص بس (مش لينك عام). سجل النسخ في collection اسمه `backups`.
 
 الاسترجاع:
 
 ```bash
-# نزّل المرفق dokkani-backup-*.json.gz من الإيميل، وبعدها:
-cd api && node scripts/restore.js /path/to/dokkani-backup-2026-12-03.json.gz
+# نزّل المرفق dokkani-backup-*.json.gz.enc من الإيميل، وبعدها (BACKUP_KEY نفس القيمة اللي على Render):
+cd api && BACKUP_KEY=... node scripts/restore.js /path/to/dokkani-backup-2026-12-03.json.gz.enc
 ```
 
 السكربت بيفضّي كل collection موجودة في النسخة ويرجّعها زي ما كانت (بنفس الـ `_id`).

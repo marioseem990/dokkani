@@ -3,8 +3,10 @@
 // project's own Gmail address through the existing Apps Script relay (HTTPS only,
 // no SMTP, no third-party storage, no card). The copy lives in that private inbox.
 import mongoose from 'mongoose';
+import { EJSON } from 'bson';
 import zlib from 'node:zlib';
 import { promisify } from 'node:util';
+import { encryptBackup } from './backupcrypto.js';
 
 const gzip = promisify(zlib.gzip);
 
@@ -16,13 +18,16 @@ const KEEP_DAYS = Number(process.env.BACKUP_KEEP_DAYS || 14);
 export async function buildDump() {
   const db = mongoose.connection.db;
   const cols = await db.listCollections().toArray();
-  const data = { takenAt: new Date().toISOString(), app: 'dokkani', collections: {} };
+  const data = { takenAt: new Date().toISOString(), app: 'dokkani', format: 'ejson', collections: {} };
   for (const c of cols) {
     if (c.name.startsWith('system.')) continue;
     data.collections[c.name] = await db.collection(c.name).find({}).toArray();
   }
-  const json = JSON.stringify(data);
-  const gz = await gzip(Buffer.from(json, 'utf8'));
+  // EJSON keeps ObjectIds and Dates as real types so a restore matches references
+  const json = EJSON.stringify(data, { relaxed: false });
+  const gzPlain = await gzip(Buffer.from(json, 'utf8'));
+  // never produce a readable dump: without BACKUP_KEY there is no backup (fail closed)
+  const gz = encryptBackup(gzPlain, process.env.BACKUP_KEY);
   return {
     gz,
     takenAt: data.takenAt,
@@ -39,7 +44,7 @@ async function sendDumpByMail(dump) {
   if (!url || !key || !to) return { ok: false, error: 'relay_not_configured' };
   if (dump.bytes > 20 * 1024 * 1024) return { ok: false, error: 'dump_too_large_for_mail' };
   const stamp = dump.takenAt.replace(/[:.]/g, '-');
-  const filename = `dokkani-backup-${stamp}.json.gz`;
+  const filename = `dokkani-backup-${stamp}.json.gz.enc`;
   const res = await fetch(url, {
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },
@@ -54,10 +59,10 @@ async function sendDumpByMail(dump) {
         `الحجم بعد الضغط: ${Math.round(dump.bytes / 1024)} كيلوبايت`,
         `المجموعات: ${dump.collections.join(', ')}`,
         '',
-        'الملف مرفق مع الرسالة. طريقة الاسترجاع في README (قسم النسخ الاحتياطي).',
+        'الملف مرفق ومشفّر (AES-256) بمفتاح BACKUP_KEY. من غير المفتاح مش هيتفتح. طريقة الاسترجاع في README (قسم النسخ الاحتياطي).',
       ].join('\n'),
       filename,
-      mime: 'application/gzip',
+      mime: 'application/octet-stream',
       data: dump.gz.toString('base64'),
     }),
     redirect: 'follow',
