@@ -1,8 +1,0 @@
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64" width="64" height="64" role="img" aria-label="دكاني">
-  <rect width="64" height="64" rx="18" fill="#A9502F"/>
-  <path d="M14 26h36l-3.6-8.2A3 3 0 0 0 43.7 16H20.3a3 3 0 0 0-2.7 1.8L14 26Z" fill="#F3E4D8"/>
-  <path d="M16 26h32v20a4 4 0 0 1-4 4H20a4 4 0 0 1-4-4V26Z" fill="#FBF6EF"/>
-  <path d="M14 26c0 3 2.4 5 5 5s5-2 5-5c0 3 2.4 5 5 5s5-2 5-5c0 3 2.4 5 5 5s5-2 5-5c0 3 2.4 5 5 5s5-2 5-5h-40Z" fill="#8A3F24"/>
-  <path d="M26 50V38h12v12" fill="none" stroke="#A9502F" stroke-width="3" stroke-linejoin="round"/>
-  <circle cx="32" cy="31" r="2.4" fill="#6B7A4F"/>
-</svg>
