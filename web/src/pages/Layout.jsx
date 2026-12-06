@@ -21,6 +21,7 @@ export default function Layout() {
   }, [nav]);
 
   function logout() {
+    api('/auth/logout', { method: 'POST' }).catch(() => {});
     setToken('');
     nav('/login', { replace: true });
   }

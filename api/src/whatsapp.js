@@ -1,5 +1,6 @@
 import { Message, Seller } from './models.js';
 import { normalizePhone } from './utils.js';
+import { decryptSecret } from './secrets.js';
 
 const GRAPH = 'https://graph.facebook.com/v21.0';
 
@@ -59,7 +60,7 @@ async function logMessage(seller, order, direction, phone, body, kind, provider,
 async function sendMeta(seller, to, payload) {
   const res = await fetch(`${GRAPH}/${seller.metaPhoneNumberId}/messages`, {
     method: 'POST',
-    headers: { Authorization: `Bearer ${seller.metaToken}`, 'Content-Type': 'application/json' },
+    headers: { Authorization: `Bearer ${decryptSecret(seller.metaToken)}`, 'Content-Type': 'application/json' },
     body: JSON.stringify({ messaging_product: 'whatsapp', recipient_type: 'individual', to, ...payload }),
   });
   const data = await res.json().catch(() => ({}));

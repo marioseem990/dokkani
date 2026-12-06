@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react';
 import { Link } from 'react-router-dom';
-import { api, money, getToken } from '../api.js';
+import { api, money, hasSession } from '../api.js';
 
 function waMe(phone, text) {
   return `https://wa.me/${String(phone || '').replace(/\D/g, '')}?text=${encodeURIComponent(text)}`;
@@ -9,7 +9,7 @@ function waMe(phone, text) {
 export default function Upgrade() {
   const [config, setConfig] = useState(null);
   const [me, setMe] = useState(null);
-  const loggedIn = Boolean(getToken());
+  const loggedIn = hasSession();
 
   useEffect(() => {
     api('/plan').then(setConfig).catch(() => {});

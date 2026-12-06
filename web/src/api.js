@@ -1,15 +1,26 @@
-const TOKEN_KEY = 'dokkani_token';
+// The session is an HttpOnly cookie set by the API: page scripts cannot read it,
+// so there is no token in localStorage to steal. This flag only tells the UI
+// whether to show the signed-in screens.
+const SESSION_FLAG = 'dokkani_session';
 
-export const getToken = () => localStorage.getItem(TOKEN_KEY) || '';
-export const setToken = (t) => (t ? localStorage.setItem(TOKEN_KEY, t) : localStorage.removeItem(TOKEN_KEY));
+export const hasSession = () => {
+  try { return localStorage.getItem(SESSION_FLAG) === '1'; } catch { return false; }
+};
+
+export const getToken = () => '';
+export const setToken = (t) => {
+  try {
+    if (t) localStorage.setItem(SESSION_FLAG, '1');
+    else localStorage.removeItem(SESSION_FLAG);
+  } catch {}
+};
 
 export async function api(path, { method = 'GET', body } = {}) {
   const headers = { 'Content-Type': 'application/json' };
-  const token = getToken();
-  if (token) headers.Authorization = `Bearer ${token}`;
   const res = await fetch(`/api${path}`, {
     method,
     headers,
+    credentials: 'same-origin',
     body: body === undefined ? undefined : JSON.stringify(body),
   });
   const text = await res.text();
@@ -29,8 +40,7 @@ export async function api(path, { method = 'GET', body } = {}) {
 }
 
 export async function downloadCsv(path, filename) {
-  const token = getToken();
-  const res = await fetch(`/api${path}`, { headers: token ? { Authorization: `Bearer ${token}` } : {} });
+  const res = await fetch(`/api${path}`, { credentials: 'same-origin' });
   if (!res.ok) {
     let msg = 'التصدير فشل، جرّب تاني';
     try {

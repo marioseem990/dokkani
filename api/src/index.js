@@ -9,6 +9,8 @@ import routes from './routes.js';
 import adminRoutes from './admin.js';
 import { securityHeaders } from './security.js';
 import { startBackupScheduler } from './backup.js';
+import { Seller } from './models.js';
+import { encryptSecret, isEncryptedSecret } from './secrets.js';
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const app = express();
@@ -47,10 +49,29 @@ app.use((err, req, res, next) => {
 });
 
 const port = process.env.PORT || 4000;
+
+// One-time tidy-up: any secret still stored in plaintext gets encrypted in place.
+// Safe to run on every boot; rows already encrypted are skipped.
+async function encryptStoredSecrets() {
+  try {
+    const rows = await Seller.find({ metaToken: { $nin: ['', null] } }).select('metaToken');
+    let n = 0;
+    for (const row of rows) {
+      if (!row.metaToken || isEncryptedSecret(row.metaToken)) continue;
+      await Seller.updateOne({ _id: row._id }, { $set: { metaToken: encryptSecret(row.metaToken) } });
+      n += 1;
+    }
+    if (n) console.log(`secrets: encrypted ${n} stored token(s)`);
+  } catch (err) {
+    console.error('secrets migration failed', String(err.message || err).slice(0, 160));
+  }
+}
+
 connectDb()
   .then(() => {
     app.listen(port, () => console.log(`dokkani api listening on ${port}`));
     startBackupScheduler();
+    encryptStoredSecrets();
   })
   .catch((err) => {
     console.error('db connection failed', err);

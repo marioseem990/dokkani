@@ -14,10 +14,10 @@ import Ads from './pages/Ads.jsx';
 import Stats from './pages/Stats.jsx';
 import ChatWidget from './components/ChatWidget.jsx';
 import { Toaster } from './components/ui.jsx';
-import { getToken } from './api.js';
+import { hasSession } from './api.js';
 
 function Guard({ children }) {
-  return getToken() ? children : <Navigate to="/login" replace />;
+  return hasSession() ? children : <Navigate to="/login" replace />;
 }
 
 function StoreRoute() {

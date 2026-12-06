@@ -11,6 +11,7 @@ import { PLANS, PRO_FEATURES, isPro, publicPlan, FREE_PRODUCT_LIMIT, FREE_ADS_MO
 import { askAssistant, listModels, probeModel, writePost } from './chat.js';
 import { newSecret, verifyCode, otpauthUrl, newRecoveryCodes } from './twofa.js';
 import { runBackup, lastBackup } from './backup.js';
+import { encryptSecret } from './secrets.js';
 
 const router = express.Router();
 const wrap = (fn) => (req, res) => fn(req, res).catch((err) => {
@@ -31,6 +32,34 @@ const secret = () => {
 const sign = (seller) => jwt.sign({ id: String(seller._id), ver: seller.tokenVersion || 0 }, secret(), { expiresIn: '30d', algorithm: 'HS256' });
 const escapeRegex = (v) => String(v).replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
 const bumpSessions = (seller) => { seller.tokenVersion = (seller.tokenVersion || 0) + 1; };
+
+// The seller session lives in an HttpOnly cookie so page scripts can never read it.
+// A Bearer header is still accepted for API clients and for browsers that already
+// hold a token from before this change.
+const SESSION_COOKIE = 'dk_session';
+const SESSION_MAX_AGE = 30 * 24 * 60 * 60;
+
+function setSessionCookie(req, res, token) {
+  const secure = req.secure ? '; Secure' : '';
+  res.append('Set-Cookie', `${SESSION_COOKIE}=${token}; Path=/; HttpOnly; SameSite=Lax; Max-Age=${SESSION_MAX_AGE}${secure}`);
+}
+
+function clearSessionCookie(req, res) {
+  const secure = req.secure ? '; Secure' : '';
+  res.append('Set-Cookie', `${SESSION_COOKIE}=; Path=/; HttpOnly; SameSite=Lax; Max-Age=0${secure}`);
+}
+
+function tokenFrom(req) {
+  const header = req.headers.authorization || '';
+  if (header.startsWith('Bearer ')) return header.slice(7);
+  const raw = req.headers.cookie || '';
+  for (const part of raw.split(';')) {
+    const idx = part.indexOf('=');
+    if (idx === -1) continue;
+    if (part.slice(0, idx).trim() === SESSION_COOKIE) return part.slice(idx + 1).trim();
+  }
+  return '';
+}
 
 export { secret as jwtSecret };
 export function publicSeller(s) {
@@ -70,8 +99,7 @@ function publicProduct(p) {
 }
 
 async function auth(req, res, next) {
-  const header = req.headers.authorization || '';
-  const token = header.startsWith('Bearer ') ? header.slice(7) : '';
+  const token = tokenFrom(req);
   if (!token) return res.status(401).json({ error: 'محتاج تسجيل الدخول' });
   try {
     const payload = jwt.verify(token, secret(), { algorithms: ['HS256'] });
@@ -88,8 +116,7 @@ async function auth(req, res, next) {
 }
 
 async function optionalAuth(req, res, next) {
-  const header = req.headers.authorization || '';
-  const token = header.startsWith('Bearer ') ? header.slice(7) : '';
+  const token = tokenFrom(req);
   if (!token) return next();
   try {
     const payload = jwt.verify(token, secret(), { algorithms: ['HS256'] });
@@ -186,7 +213,9 @@ router.post('/auth/signup', wrap(async (req, res) => {
     bio: bio || '',
   });
   sendSignupNotice(seller).catch(() => {});
-  res.json({ token: sign(seller), seller: publicSeller(seller) });
+  const token = sign(seller);
+  setSessionCookie(req, res, token);
+  res.json({ token, seller: publicSeller(seller) });
 }));
 
 /* ---- forgot password: code by email, then a real reset ---- */
@@ -250,7 +279,9 @@ router.post('/auth/reset', wrap(async (req, res) => {
   if (seller.totpEnabled) {
     return res.json({ twoFactor: true, message: 'الباسورد اتغيّر. سجّل دخول بالكود من تطبيق الأوثنتيكيتور.' });
   }
-  return res.json({ token: sign(seller), seller: publicSeller(seller) });
+  const token = sign(seller);
+  setSessionCookie(req, res, token);
+  return res.json({ token, seller: publicSeller(seller) });
 }));
 
 router.post('/auth/login', wrap(async (req, res) => {
@@ -289,8 +320,17 @@ router.post('/auth/login', wrap(async (req, res) => {
       return res.status(401).json({ twoFactor: true, error: 'الكود غلط. جرّب كود جديد أو كود استرجاع.' });
     }
   }
-  res.json({ token: sign(seller), seller: publicSeller(seller) });
+  const token = sign(seller);
+  setSessionCookie(req, res, token);
+  res.json({ token, seller: publicSeller(seller) });
 }));
+
+// Ends the browser session: the HttpOnly cookie is cleared server-side, so nothing
+// is left behind in the page.
+router.post('/auth/logout', (req, res) => {
+  clearSessionCookie(req, res);
+  res.json({ ok: true });
+});
 
 /* ---------------- two-factor (TOTP) ---------------- */
 
@@ -354,7 +394,9 @@ router.post('/auth/2fa/disable', auth, wrap(async (req, res) => {
   bumpSessions(s);
   await s.save();
   console.log(`2fa disabled seller=${s.username}`);
-  res.json({ ok: true, token: sign(s) });
+  const token = sign(s);
+  setSessionCookie(req, res, token);
+  res.json({ ok: true, token });
 }));
 
 router.get('/me', auth, wrap(async (req, res) => {
@@ -404,7 +446,7 @@ router.patch('/settings', auth, wrap(async (req, res) => {
   if (b.shippingFee !== undefined) s.shippingFee = Math.max(0, Number(b.shippingFee) || 0);
   if (b.whatsappMode !== undefined && ['link', 'simulated', 'meta'].includes(b.whatsappMode)) s.whatsappMode = b.whatsappMode;
   if (b.metaPhoneNumberId !== undefined) s.metaPhoneNumberId = String(b.metaPhoneNumberId).trim();
-  if (b.metaToken) s.metaToken = String(b.metaToken).trim();
+  if (b.metaToken) s.metaToken = encryptSecret(String(b.metaToken).trim());
   if (b.clearMetaToken) s.metaToken = '';
   if (b.username !== undefined) {
     const uname = slugifyUsername(b.username);
@@ -426,7 +468,9 @@ router.post('/settings/password', auth, wrap(async (req, res) => {
   bumpSessions(req.seller);
   await req.seller.save();
   // keep the current device signed in, kill every other session
-  res.json({ ok: true, token: sign(req.seller) });
+  const token = sign(req.seller);
+  setSessionCookie(req, res, token);
+  res.json({ ok: true, token });
 }));
 
 /* ---------------- products ---------------- */

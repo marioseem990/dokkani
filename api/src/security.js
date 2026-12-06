@@ -22,6 +22,8 @@ export function clientIp(req) {
 // Basic hardening headers. No dependency, works behind Render's proxy.
 export function securityHeaders(req, res, next) {
   res.setHeader('X-Content-Type-Options', 'nosniff');
+  // API responses carry account data: never let a browser, proxy or CDN keep a copy
+  if (req.path.startsWith('/api')) res.setHeader('Cache-Control', 'no-store');
   res.setHeader('X-Frame-Options', 'SAMEORIGIN');
   res.setHeader('Referrer-Policy', 'strict-origin-when-cross-origin');
   res.setHeader('Permissions-Policy', 'geolocation=(), microphone=(), camera=()');
