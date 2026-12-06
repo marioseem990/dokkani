@@ -54,14 +54,17 @@ const port = process.env.PORT || 4000;
 // Safe to run on every boot; rows already encrypted are skipped.
 async function encryptStoredSecrets() {
   try {
-    const rows = await Seller.find({ metaToken: { $nin: ['', null] } }).select('metaToken');
+    const rows = await Seller.find({ $or: [{ metaToken: { $nin: ['', null] } }, { totpSecret: { $nin: ['', null] } }] }).select('metaToken totpSecret');
     let n = 0;
     for (const row of rows) {
-      if (!row.metaToken || isEncryptedSecret(row.metaToken)) continue;
-      await Seller.updateOne({ _id: row._id }, { $set: { metaToken: encryptSecret(row.metaToken) } });
+      const set = {};
+      if (row.metaToken && !isEncryptedSecret(row.metaToken)) set.metaToken = encryptSecret(row.metaToken);
+      if (row.totpSecret && !isEncryptedSecret(row.totpSecret)) set.totpSecret = encryptSecret(row.totpSecret);
+      if (Object.keys(set).length === 0) continue;
+      await Seller.updateOne({ _id: row._id }, { $set: set });
       n += 1;
     }
-    if (n) console.log(`secrets: encrypted ${n} stored token(s)`);
+    if (n) console.log(`secrets: encrypted ${n} stored secret(s)`);
   } catch (err) {
     console.error('secrets migration failed', String(err.message || err).slice(0, 160));
   }

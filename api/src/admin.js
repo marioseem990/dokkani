@@ -9,6 +9,7 @@ import { jwtSecret, currentPlans } from './routes.js';
 import { limit, clientIp } from './security.js';
 import { isPro } from './plan.js';
 import { newSecret, codeFor, otpauthUrl, newRecoveryCodes } from './twofa.js';
+import { encryptSecret, decryptSecret } from './secrets.js';
 
 const router = express.Router();
 const SESSION = '20m';
@@ -119,7 +120,7 @@ router.post('/2fa/setup', enrollAuth, wrap(async (req, res) => {
   const a = req.admin;
   if (a.totpEnabled) return res.status(400).json({ error: 'already enabled' });
   const s = newSecret();
-  a.totpSecret = s;
+  a.totpSecret = encryptSecret(s);
   await a.save();
   res.json({ secret: s, otpauth: otpauthUrl(s, a.email, 'Dokkani Admin') });
 }));
@@ -128,7 +129,7 @@ router.post('/2fa/verify', enrollAuth, wrap(async (req, res) => {
   const a = req.admin;
   if (limit(`adm-2fa:${a._id}`, 8, 15 * 60 * 1000)) return res.status(429).json({ error: 'too many attempts' });
   if (!a.totpSecret) return res.status(400).json({ error: 'run setup first' });
-  const step = matchStep(a.totpSecret, req.body?.code, 0);
+  const step = matchStep(decryptSecret(a.totpSecret), req.body?.code, 0);
   if (!step) return res.status(400).json({ error: 'wrong code' });
   const codes = newRecoveryCodes(8);
   a.recoveryHashes = codes.map(hashRecovery);
@@ -157,7 +158,7 @@ router.post('/auth/login', wrap(async (req, res) => {
   const ok = await bcrypt.compare(String(password || ''), admin?.passwordHash || '$2a$12$invalidinvalidinvalidinvalidinvalidinvalidinvalidinvalidi');
   if (!admin || !ok || !admin.totpEnabled) return fail('password', admin);
   let passed = false;
-  const step = matchStep(admin.totpSecret, code, admin.totpLastStep);
+  const step = matchStep(decryptSecret(admin.totpSecret), code, admin.totpLastStep);
   if (step) {
     admin.totpLastStep = step;
     await admin.save();

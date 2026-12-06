@@ -11,7 +11,7 @@ import { PLANS, PRO_FEATURES, isPro, publicPlan, FREE_PRODUCT_LIMIT, FREE_ADS_MO
 import { askAssistant, listModels, probeModel, writePost } from './chat.js';
 import { newSecret, verifyCode, otpauthUrl, newRecoveryCodes } from './twofa.js';
 import { runBackup, lastBackup } from './backup.js';
-import { encryptSecret } from './secrets.js';
+import { encryptSecret, decryptSecret } from './secrets.js';
 
 const router = express.Router();
 const wrap = (fn) => (req, res) => fn(req, res).catch((err) => {
@@ -304,7 +304,7 @@ router.post('/auth/login', wrap(async (req, res) => {
       return res.status(401).json({ twoFactor: true, error: 'اكتب كود المصادقة من تطبيق الأوثنتيكيتور' });
     }
     let passed = false;
-    if (code) passed = verifyCode(seller.totpSecret, code);
+    if (code) passed = verifyCode(decryptSecret(seller.totpSecret), code);
     if (!passed && recoveryCode) {
       const h = hashRecovery(recoveryCode);
       const list = seller.recoveryHashes || [];
@@ -350,7 +350,7 @@ router.post('/auth/2fa/setup', auth, wrap(async (req, res) => {
   const s = req.seller;
   if (s.totpEnabled) return res.status(400).json({ error: 'المصادقة الثنائية مفعّلة. اقفلها الأول بالكود لو عايز تعيد الإعداد.' });
   const secretValue = newSecret();
-  s.totpSecret = secretValue;
+  s.totpSecret = encryptSecret(secretValue);
   s.totpEnabled = false;
   s.recoveryHashes = [];
   await s.save();
@@ -360,7 +360,7 @@ router.post('/auth/2fa/setup', auth, wrap(async (req, res) => {
 router.post('/auth/2fa/enable', auth, wrap(async (req, res) => {
   const s = req.seller;
   if (!s.totpSecret) return res.status(400).json({ error: 'ابدأ الإعداد الأول' });
-  if (!verifyCode(s.totpSecret, req.body?.code)) {
+  if (!verifyCode(decryptSecret(s.totpSecret), req.body?.code)) {
     return res.status(400).json({ error: 'الكود غلط. جرّب الكود اللي في التطبيق دلوقتي.' });
   }
   const codes = newRecoveryCodes(8);
@@ -374,7 +374,7 @@ router.post('/auth/2fa/enable', auth, wrap(async (req, res) => {
 router.post('/auth/2fa/recovery/new', auth, wrap(async (req, res) => {
   const s = req.seller;
   if (!s.totpEnabled) return res.status(400).json({ error: 'المصادقة الثنائية مش مفعّلة' });
-  if (!verifyCode(s.totpSecret, req.body?.code)) return res.status(400).json({ error: 'الكود غلط' });
+  if (!verifyCode(decryptSecret(s.totpSecret), req.body?.code)) return res.status(400).json({ error: 'الكود غلط' });
   const codes = newRecoveryCodes(8);
   s.recoveryHashes = codes.map(hashRecovery);
   await s.save();
@@ -385,7 +385,7 @@ router.post('/auth/2fa/recovery/new', auth, wrap(async (req, res) => {
 router.post('/auth/2fa/disable', auth, wrap(async (req, res) => {
   const s = req.seller;
   if (!s.totpEnabled) return res.json({ ok: true });
-  const byCode = verifyCode(s.totpSecret, req.body?.code);
+  const byCode = verifyCode(decryptSecret(s.totpSecret), req.body?.code);
   const byRecovery = Boolean(req.body?.recoveryCode) && (s.recoveryHashes || []).includes(hashRecovery(req.body.recoveryCode));
   if (!byCode && !byRecovery) return res.status(400).json({ error: 'الكود غلط' });
   s.totpEnabled = false;
