@@ -50,8 +50,7 @@ function clearSessionCookie(req, res) {
 }
 
 function tokenFrom(req) {
-  const header = req.headers.authorization || '';
-  if (header.startsWith('Bearer ')) return header.slice(7);
+  // Cookie only: a token that page scripts can read is a token they can steal.
   const raw = req.headers.cookie || '';
   for (const part of raw.split(';')) {
     const idx = part.indexOf('=');
@@ -215,7 +214,7 @@ router.post('/auth/signup', wrap(async (req, res) => {
   sendSignupNotice(seller).catch(() => {});
   const token = sign(seller);
   setSessionCookie(req, res, token);
-  res.json({ token, seller: publicSeller(seller) });
+  res.json({ seller: publicSeller(seller) });
 }));
 
 /* ---- forgot password: code by email, then a real reset ---- */
@@ -281,7 +280,7 @@ router.post('/auth/reset', wrap(async (req, res) => {
   }
   const token = sign(seller);
   setSessionCookie(req, res, token);
-  return res.json({ token, seller: publicSeller(seller) });
+  return res.json({ seller: publicSeller(seller) });
 }));
 
 router.post('/auth/login', wrap(async (req, res) => {
@@ -322,15 +321,30 @@ router.post('/auth/login', wrap(async (req, res) => {
   }
   const token = sign(seller);
   setSessionCookie(req, res, token);
-  res.json({ token, seller: publicSeller(seller) });
+  res.json({ seller: publicSeller(seller) });
 }));
 
 // Ends the browser session: the HttpOnly cookie is cleared server-side, so nothing
 // is left behind in the page.
-router.post('/auth/logout', (req, res) => {
+router.post('/auth/logout', wrap(async (req, res) => {
+  // Revoke for real: every token issued before this point stops working, so a copy
+  // taken from an old build's localStorage dies here instead of living 30 days.
+  const token = tokenFrom(req);
+  if (token) {
+    try {
+      const payload = jwt.verify(token, secret(), { algorithms: ['HS256'] });
+      if (!payload.scope) {
+        const seller = await Seller.findById(payload.id);
+        if (seller) {
+          bumpSessions(seller);
+          await seller.save();
+        }
+      }
+    } catch {}
+  }
   clearSessionCookie(req, res);
   res.json({ ok: true });
-});
+}));
 
 /* ---------------- two-factor (TOTP) ---------------- */
 
@@ -396,7 +410,7 @@ router.post('/auth/2fa/disable', auth, wrap(async (req, res) => {
   console.log(`2fa disabled seller=${s.username}`);
   const token = sign(s);
   setSessionCookie(req, res, token);
-  res.json({ ok: true, token });
+  res.json({ ok: true });
 }));
 
 router.get('/me', auth, wrap(async (req, res) => {
@@ -470,7 +484,7 @@ router.post('/settings/password', auth, wrap(async (req, res) => {
   // keep the current device signed in, kill every other session
   const token = sign(req.seller);
   setSessionCookie(req, res, token);
-  res.json({ ok: true, token });
+  res.json({ ok: true });
 }));
 
 /* ---------------- products ---------------- */

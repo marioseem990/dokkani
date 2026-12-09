@@ -69,7 +69,7 @@ export default function Settings() {
     setErr('');
     try {
       const dis = await api('/auth/2fa/disable', { method: 'POST', body: { code: otp } });
-      if (dis.token) setToken(dis.token);
+      setToken(true);
       setTfa({ enabled: false, recoveryLeft: 0 });
       setOtp('');
       setRecovery([]);
@@ -106,7 +106,7 @@ export default function Settings() {
     setErr(''); setBusy(true);
     try {
       const chg = await api('/settings/password', { method: 'POST', body: pw });
-      if (chg.token) setToken(chg.token);
+      setToken(true);
       setPw({ currentPassword: '', newPassword: '' });
       toast('الباسورد اتغيّر');
     } catch (e2) { setErr(e2.message); } finally { setBusy(false); }

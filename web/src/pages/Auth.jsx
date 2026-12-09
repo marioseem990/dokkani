@@ -36,7 +36,7 @@ export default function Auth({ mode }) {
         body = form;
       }
       const data = await api(path, { method: 'POST', body });
-      setToken(data.token);
+      setToken(!!data.seller);
       nav('/app', { replace: true });
     } catch (e2) {
       if (e2.data && e2.data.twoFactor) setTwoFactor(true);
@@ -66,8 +66,8 @@ export default function Auth({ mode }) {
     setBusy(true);
     try {
       const d = await api('/auth/reset', { method: 'POST', body: { email: form.email, code: reset.code, password: reset.password } });
-      if (d.token) {
-        setToken(d.token);
+      if (d.seller) {
+        setToken(true);
         nav('/app', { replace: true });
       } else {
         setForgot(false);
