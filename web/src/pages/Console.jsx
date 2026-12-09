@@ -2,10 +2,12 @@ import { useEffect, useState } from 'react';
 
 const KEY = 'dokkani_admin_session';
 
-async function call(path, { method = 'GET', body, token } = {}) {
+// The admin session is an HttpOnly cookie: nothing secret is kept in the page.
+async function call(path, { method = 'GET', body } = {}) {
   const res = await fetch(`/api/admin${path}`, {
     method,
-    headers: { 'Content-Type': 'application/json', ...(token ? { Authorization: `Bearer ${token}` } : {}) },
+    headers: { 'Content-Type': 'application/json' },
+    credentials: 'same-origin',
     body: body === undefined ? undefined : JSON.stringify(body),
   });
   let data = {};
@@ -31,7 +33,7 @@ function Login({ onDone }) {
       const c = f.code.trim();
       if (/^\d{6}$/.test(c.replace(/\s/g, ''))) body.code = c; else body.recoveryCode = c;
       const d = await call('/auth/login', { method: 'POST', body });
-      sessionStorage.setItem(KEY, JSON.stringify({ token: d.token, email: d.email, exp: Date.now() + 20 * 60 * 1000 }));
+      sessionStorage.setItem(KEY, JSON.stringify({ email: d.email, exp: Date.now() + (d.expiresInMinutes || 20) * 60 * 1000 }));
       onDone();
     } catch (e2) {
       setErr(e2.status === 429 ? 'Too many attempts. Try later.' : 'Invalid credentials.');
@@ -54,7 +56,6 @@ function Login({ onDone }) {
 }
 
 function Panel({ session, onLogout }) {
-  const { token } = session;
   const [tab, setTab] = useState('sellers');
   const [rows, setRows] = useState(null);
   const [audit, setAudit] = useState(null);
@@ -85,13 +86,13 @@ function Panel({ session, onLogout }) {
       return null;
     }
   }
-  const load = () => run(async () => setRows((await call('/sellers', { token })).sellers));
-  const loadAudit = () => run(async () => setAudit((await call('/audit', { token })).entries));
-  const loadOv = () => run(async () => setOv(await call('/overview', { token })));
-  const loadPlans = () => run(async () => setPlans((await call('/plans', { token })).plans));
-  const openDetail = (id) => run(async () => setDetail(await call(`/sellers/${id}/activity`, { token })));
+  const load = () => run(async () => setRows((await call('/sellers')).sellers));
+  const loadAudit = () => run(async () => setAudit((await call('/audit')).entries));
+  const loadOv = () => run(async () => setOv(await call('/overview')));
+  const loadPlans = () => run(async () => setPlans((await call('/plans')).plans));
+  const openDetail = (id) => run(async () => setDetail(await call(`/sellers/${id}/activity`)));
   async function savePlans() {
-    const out = await run(() => call('/plans', { method: 'PUT', body: { plans }, token }));
+    const out = await run(() => call('/plans', { method: 'PUT', body: { plans } }));
     if (out) { setPlans(out.plans); loadAudit(); }
   }
   useEffect(() => { load(); loadAudit(); loadOv(); loadPlans(); }, []);
@@ -99,7 +100,7 @@ function Panel({ session, onLogout }) {
   async function decide(id, plan) {
     setBusy(id);
     setErr('');
-    await run(() => call(`/sellers/${id}/plan`, { method: 'POST', body: { plan, days }, token }));
+    await run(() => call(`/sellers/${id}/plan`, { method: 'POST', body: { plan, days } }));
     await load();
     await loadAudit();
     setBusy('');
@@ -215,6 +216,10 @@ export default function Console() {
     } catch { return null; }
   };
   const [session, setSession] = useState(read);
-  const logout = () => { sessionStorage.removeItem(KEY); setSession(null); };
+  const logout = () => {
+    sessionStorage.removeItem(KEY);
+    setSession(null);
+    call('/auth/logout', { method: 'POST' }).catch(() => {});
+  };
   return session ? <Panel session={session} onLogout={logout} /> : <Login onDone={() => setSession(read())} />;
 }

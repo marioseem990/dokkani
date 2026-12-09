@@ -1,9 +1,11 @@
 import { useState } from 'react';
 
-async function call(path, body, token) {
+// Enrollment keeps its short-lived session in an HttpOnly cookie, never in the page.
+async function call(path, body) {
   const res = await fetch(`/api/admin${path}`, {
     method: 'POST',
-    headers: { 'Content-Type': 'application/json', ...(token ? { Authorization: `Bearer ${token}` } : {}) },
+    headers: { 'Content-Type': 'application/json' },
+    credentials: 'same-origin',
     body: JSON.stringify(body),
   });
   let d = {};
@@ -15,7 +17,6 @@ async function call(path, body, token) {
 // One-time admin setup. Needs the server-side bootstrap token. Closes for good once 2FA is enabled.
 export default function ConsoleSetup() {
   const [f, setF] = useState({ token: '', email: '', password: '', code: '' });
-  const [enroll, setEnroll] = useState('');
   const [sec, setSec] = useState(null);
   const [codes, setCodes] = useState(null);
   const [err, setErr] = useState('');
@@ -28,13 +29,12 @@ export default function ConsoleSetup() {
     try { await fn(); } catch (e) { setErr(e.message); } finally { setBusy(false); }
   }
   const start = (e) => { e.preventDefault(); go(async () => {
-    const d = await call('/bootstrap', { token: f.token, email: f.email, password: f.password });
-    setEnroll(d.enrollToken);
-    const s = await call('/2fa/setup', {}, d.enrollToken);
+    await call('/bootstrap', { token: f.token, email: f.email, password: f.password });
+    const s = await call('/2fa/setup', {});
     setSec(s);
   }); };
   const verify = (e) => { e.preventDefault(); go(async () => {
-    const d = await call('/2fa/verify', { code: f.code }, enroll);
+    const d = await call('/2fa/verify', { code: f.code });
     setCodes(d.recoveryCodes);
     setF({ token: '', email: '', password: '', code: '' });
   }); };

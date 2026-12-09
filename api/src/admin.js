@@ -40,7 +40,37 @@ async function audit(req, action, extra = {}) {
   }
 }
 
-const sign = (admin, scope, expiresIn) => jwt.sign({ id: String(admin._id), scope }, jwtSecret(), { expiresIn, algorithm: 'HS256' });
+const sign = (admin, scope, expiresIn) => jwt.sign(
+  { id: String(admin._id), scope, ver: admin.tokenVersion || 0 },
+  jwtSecret(),
+  { expiresIn, algorithm: 'HS256' },
+);
+
+// The admin session lives in its own HttpOnly cookie, separate from the seller one.
+// Page scripts never see it, so there is no token for a script to lift.
+const ADMIN_COOKIE = 'dk_admin';
+const SESSION_SECONDS = 20 * 60;
+const ENROLL_SECONDS = 10 * 60;
+
+function setAdminCookie(req, res, token, seconds) {
+  const secure = req.secure ? '; Secure' : '';
+  res.append('Set-Cookie', `${ADMIN_COOKIE}=${token}; Path=/api/admin; HttpOnly; SameSite=Strict; Max-Age=${seconds}${secure}`);
+}
+
+function clearAdminCookie(req, res) {
+  const secure = req.secure ? '; Secure' : '';
+  res.append('Set-Cookie', `${ADMIN_COOKIE}=; Path=/api/admin; HttpOnly; SameSite=Strict; Max-Age=0${secure}`);
+}
+
+function tokenFromCookie(req) {
+  const raw = req.headers.cookie || '';
+  for (const part of raw.split(';')) {
+    const idx = part.indexOf('=');
+    if (idx === -1) continue;
+    if (part.slice(0, idx).trim() === ADMIN_COOKIE) return part.slice(idx + 1).trim();
+  }
+  return '';
+}
 
 // Match a TOTP code and return the time step it matched, or 0. Steps already used are refused (replay protection).
 function matchStep(secret, code, lastStep) {
@@ -62,14 +92,14 @@ router.use((req, res, next) => {
 
 function requireScope(scope) {
   return async (req, res, next) => {
-    const header = req.headers.authorization || '';
-    const token = header.startsWith('Bearer ') ? header.slice(7) : '';
+    const token = tokenFromCookie(req);
     if (!token) return res.status(401).json({ error: 'unauthorized' });
     try {
       const p = jwt.verify(token, jwtSecret(), { algorithms: ['HS256'] });
       if (p.scope !== scope) return res.status(401).json({ error: 'unauthorized' });
       const admin = await Seller.findOne({ _id: p.id, role: 'admin' });
       if (!admin) return res.status(401).json({ error: 'unauthorized' });
+      if ((p.ver || 0) !== (admin.tokenVersion || 0)) return res.status(401).json({ error: 'session expired' });
       if (scope === 'admin' && !admin.totpEnabled) return res.status(401).json({ error: 'unauthorized' });
       req.admin = admin;
       next();
@@ -112,7 +142,8 @@ router.post('/bootstrap', wrap(async (req, res) => {
   admin.totpLastStep = 0;
   await admin.save();
   await audit(req, 'bootstrap', { actorId: admin._id, actorEmail: mail });
-  res.json({ ok: true, enrollToken: sign(admin, 'admin-enroll', '10m') });
+  setAdminCookie(req, res, sign(admin, 'admin-enroll', '10m'), ENROLL_SECONDS);
+  res.json({ ok: true });
 }));
 
 // Enrollment: only with the short enroll token from bootstrap.
@@ -174,10 +205,22 @@ router.post('/auth/login', wrap(async (req, res) => {
   }
   if (!passed) return fail('code', admin);
   await audit(req, 'login_success', { actorId: admin._id, actorEmail: mail });
-  res.json({ token: sign(admin, 'admin', SESSION), expiresInMinutes: 20, email: admin.email });
+  setAdminCookie(req, res, sign(admin, 'admin', SESSION), SESSION_SECONDS);
+  res.json({ ok: true, expiresInMinutes: 20, email: admin.email });
 }));
 
 router.get('/me', adminAuth, (req, res) => res.json({ email: req.admin.email, role: 'admin' }));
+
+// Signing out revokes the session itself: every admin token issued before this
+// moment stops working, so a copy taken earlier is worthless.
+router.post('/auth/logout', adminAuth, wrap(async (req, res) => {
+  const admin = req.admin;
+  admin.tokenVersion = (admin.tokenVersion || 0) + 1;
+  await admin.save();
+  await audit(req, 'logout', { actorId: admin._id, actorEmail: admin.email });
+  clearAdminCookie(req, res);
+  res.json({ ok: true });
+}));
 
 /* ---- scope: sellers list + Pro upgrade review (approve / reject) ---- */
 router.get('/sellers', adminAuth, wrap(async (req, res) => {
