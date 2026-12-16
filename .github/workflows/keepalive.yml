@@ -1,8 +1,8 @@
 name: keep-alive
 
-# Render's free web service sleeps after ~15 minutes without traffic.
-# This pings the cheap health endpoint (no database work) every 10 minutes
-# so the store stays up for customers. Run log = proof of consecutive hits.
+# Uptime check for the Dokkani API (hosted on Netlify Functions since 2026-12-16).
+# Netlify does not sleep, so this is a plain availability probe, not a warmer.
+# It no longer touches Render, whose free hours were being burned by this job.
 on:
   schedule:
     - cron: '*/10 * * * *'
@@ -16,5 +16,5 @@ jobs:
       - name: Ping /api/health
         run: |
           echo "ping at $(date -u +%FT%TZ)"
-          curl -sS -m 90 -o /tmp/health.json -w 'HTTP %{http_code} in %{time_total}s\n' https://dokkani-ebg5.onrender.com/api/health
+          curl -sS -m 90 -o /tmp/health.json -w 'HTTP %{http_code} in %{time_total}s\n' https://dokkani-ib.netlify.app/api/health
           cat /tmp/health.json
