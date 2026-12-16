@@ -1,20 +1,23 @@
-name: keep-alive
+name: backup
 
-# Uptime check for the Dokkani API (hosted on Netlify Functions since 2026-12-16).
-# Netlify does not sleep, so this is a plain availability probe, not a warmer.
-# It no longer touches Render, whose free hours were being burned by this job.
+# Dokkani's API runs on Netlify Functions since 2026-12-16, where the app's own
+# in-process scheduler cannot run. This triggers the app's keyed backup endpoint
+# once an hour so the hourly database backup keeps running.
+# The key lives in the BACKUP_KEY repository secret.
 on:
   schedule:
-    - cron: '*/10 * * * *'
+    - cron: '17 * * * *'
   workflow_dispatch: {}
 
 jobs:
-  ping:
+  backup:
     runs-on: ubuntu-latest
     timeout-minutes: 5
     steps:
-      - name: Ping /api/health
+      - name: Trigger backup
         run: |
-          echo "ping at $(date -u +%FT%TZ)"
-          curl -sS -m 90 -o /tmp/health.json -w 'HTTP %{http_code} in %{time_total}s\n' https://dokkani-ib.netlify.app/api/health
-          cat /tmp/health.json
+          echo "trigger at $(date -u +%FT%TZ)"
+          curl -sS -m 120 \
+            -H "x-backup-key: ${{ secrets.BACKUP_KEY }}" \
+            -w '\nHTTP %{http_code} in %{time_total}s\n' \
+            https://dokkani-ib.netlify.app/api/cron/backup
